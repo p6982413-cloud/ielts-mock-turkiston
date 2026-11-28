@@ -9,8 +9,10 @@ const ts=t=>t?.toDate?t.toDate().toLocaleString('uz'):'-',norm=s=>String(s??'').
 const log=a=>addDoc(collection(db,'log'),{a,t:serverTimestamp()}).catch(()=>{});
 const col=n=>getDocs(collection(db,n)),wc=s=>(s.trim().match(/\S+/g)||[]).length;
 const SEC=['listening','reading','writing'];
-const BT=[[39,9],[37,8.5],[35,8],[33,7.5],[30,7],[27,6.5],[23,6],[19,5.5],[15,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5]];
-const band=(raw,tot)=>(BT.find(t=>Math.round(raw*40/tot)>=t[0])||[0,2])[1];
+/* Listening va Reading uchun alohida band shkalalari (40 ta savol) */
+const BTL=[[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5]];
+const BTR=[[39,9],[37,8.5],[35,8],[33,7.5],[30,7],[27,6.5],[23,6],[19,5.5],[15,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5]];
+const band=(raw,tot,type)=>((type=='listening'?BTL:BTR).find(t=>Math.round(raw*40/tot)>=t[0])||[0,2])[1];
 
 /* ---------- JSON test: tekshirish + chizish ---------- */
 const X=esc,fmt=s=>X(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'),LB=i=>String.fromCharCode(65+i),TF={t:'TRUE',f:'FALSE',ng:'NOT GIVEN',y:'YES',n:'NO'};
@@ -72,7 +74,7 @@ async function syncStudentGroupPerms(uid,groupName){
  const gpSnap=await col('group_permissions').catch(()=>({docs:[]}));
  const matching=gpSnap.docs.map(d=>d.data()).filter(x=>norm(x.groupName)===norm(gn)&&x.granted);
  for(const gp of matching){
-  await setDoc(doc(db,'permissions',uid+'_'+gp.sectionId),{uid,sectionId:gp.sectionId,mockId:gp.mockId,granted:true,fromGroup:gn},{merge:true}).catch(()=>{});
+  await setDoc(doc(db,'permissions',uid+'_'+gp.sectionId),{uid,sectionId:gp.sectionId,mockId:gp.mockId,granted:true,fromGroup:gn,grantedDate:gp.grantedDate||''},{merge:true}).catch(()=>{});
  }
 }
 async function hasSectionAccess(uid,sid,groupName){
@@ -99,7 +101,7 @@ async function autoSaveObjectiveResult(uid,sid,mid,type,ans){
   g?(ok?c++:w++):b++;
   return {n,given,key:k[n].join(' / '),ok,blank:!g};
  });
- const resObj={uid,sectionId:sid,mockId:mid,type,correct:c,wrong:w,blank:b,total:nums.length,raw:c,band:band(c,nums.length||40),manual:false,details,t:serverTimestamp()};
+ const resObj={uid,sectionId:sid,mockId:mid,type,correct:c,wrong:w,blank:b,total:nums.length,raw:c,band:band(c,nums.length||40,type),manual:false,details,t:serverTimestamp()};
  await setDoc(doc(db,'results',uid+'_'+sid),resObj,{merge:true}).catch(()=>{});
  return resObj;
 }
@@ -196,7 +198,7 @@ async function getStudentSectionDetails(mid,t){
   const k=kd.data().map||{},ans=a.answers||{},nums=Object.keys(k).map(Number).sort((x,y)=>x-y);
   let c=0,w=0,b=0;
   const rows=nums.map(n=>{const given=ans[n]||'',g=norm(given),ok=!!g&&k[n].includes(g);g?(ok?c++:w++):b++;return{n,given,key:k[n].join(' / '),ok,blank:!g}});
-  return {rows,c,w,b,tot:nums.length,bd:r?.band??band(c,nums.length||40)};
+  return {rows,c,w,b,tot:nums.length,bd:r?.band??band(c,nums.length||40,t)};
  }
  const ans=a.answers||{},nums=Object.keys(ans).map(Number).sort((x,y)=>x-y);
  if(nums.length){
@@ -534,20 +536,12 @@ A.saveMock=async()=>{const f=id=>$('#'+id).files[0],v=id=>$('#'+id).value,up=$('
   const id=(await addDoc(collection(db,'mocks'),{title:v('mt'),number:v('mn'),date:v('md'),desc:v('mdesc'),createdAt:serverTimestamp()})).id,[Ls,Rs,Ws]=SEC.map(s=>id+'_'+s);
   L.sec.mockId=R.sec.mockId=id;L.sec.audio={id:aid,name:F.name,size:F.size};
   await setDoc(doc(db,'sections',Ls),L.sec);await setDoc(doc(db,'keys',Ls),{map:L.map,transcript:v('ltr').trim()});await setDoc(doc(db,'sections',Rs),R.sec);await setDoc(doc(db,'keys',Rs),{map:R.map});
-  const img=f('wi')?await imgData(f('wi')):'';
+  const img=f('wi')?await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f('wi'))}):'';
   await setDoc(doc(db,'sections',Ws),{mockId:id,type:'writing',kind:W.kind||'Academic',t1:W.task1||W.t1||'',t2:W.task2||W.t2||'',img});
-  if(f('wi')){const c=await getDoc(doc(db,'sections',Ws)).catch(()=>null);if(!c?.data()?.img)alert("Diqqat: Writing Task 1 rasmi saqlanmadi. Mocklar ro'yxatida ✏️ Tahrirlash orqali rasmni qayta yuklang.")}
   log('Mock yaratildi: '+v('mt'));alert(`Saqlandi: Listening ${L.total} ta, Reading ${R.total} ta savol`);A.t_mk()}catch(e){up.textContent='';alert('Xato: '+e.message)}};
 A.delMock=async id=>{if(!confirm("O'chirilsinmi?"))return;const ls=(await getDoc(doc(db,'sections',id+'_listening'))).data();if(ls?.audio?.id)fetch('/media/'+ls.audio.id,{method:'DELETE',headers:{authorization:'Bearer '+getToken()}});for(const s of SEC){await deleteDoc(doc(db,'sections',id+'_'+s));await deleteDoc(doc(db,'keys',id+'_'+s))}await deleteDoc(doc(db,'mocks',id));log("Mock o'chirildi");A.t_mk()};
 
 /* ---------- Mockni tahrirlash (xato ketgan bo'lsa tuzatish) ---------- */
-/* Rasmni kichraytirib (max 1400px, JPEG) data-URL qiladi — katta rasm bazaga sig'maslik muammosini oldini oladi */
-const imgData=file=>new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
- im.onload=()=>{try{let w=im.naturalWidth,h=im.naturalHeight;const m=1400;if(w>m){h=Math.round(h*m/w);w=m}
-  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);
-  let q=.85,d=c.toDataURL('image/jpeg',q);while(d.length>600000&&q>.4){q-=.1;d=c.toDataURL('image/jpeg',q)}
-  URL.revokeObjectURL(u);ok(d)}catch(e){no(e)}};
- im.onerror=()=>{URL.revokeObjectURL(u);no(Error("Rasm o'qilmadi (JPG yoki PNG tanlang)"))};im.src=u});
 const upAudio=async(F,up)=>{const aid=crypto.randomUUID(),C=3<<20,n=Math.ceil(F.size/C),H={authorization:'Bearer '+getToken()};
  for(let i=0;i<n;i++){up.textContent=`Audio yuklanmoqda… ${i+1}/${n}`;const r=await fetch(`/media/${aid}?i=${i}`,{method:'POST',headers:H,body:F.slice(i*C,(i+1)*C)});if(!r.ok)throw Error('Audio yuklanmadi ('+r.status+')')}
  if(!(await fetch(`/media/${aid}?done=1&chunks=${n}&size=${F.size}&type=${encodeURIComponent(F.type||'audio/mpeg')}`,{method:'POST',headers:H})).ok)throw Error('Audio yakunlanmadi');
@@ -567,7 +561,7 @@ A.editMock=async id=>{
  <h4>📄 Audio transcript (ixtiyoriy)</h4><textarea id=ltr rows=5 placeholder="Bo'sh qoldirsangiz transcript ko'rsatilmaydi">${esc(KL.transcript||'')}</textarea><input type=file accept=".txt,.md,text/plain" onchange="A.loadJ(this,'ltr')">
  ${J('rj','📖 Reading — JSON',rj,RS_&&!RS_.parts?"Bu mock eski formatda saqlangan — tahrirlash uchun yangi JSON kiriting.":"Passage matni, savollar va javoblarni shu yerda o'zgartiring.")}
  ${J('wj','✍️ Writing — JSON',wj,'task1 va task2 matnini shu yerda o\'zgartiring.')}
- <h4>🖼 Writing Task 1 rasmi</h4>${/^data:image\//.test(WS?.img||'')?`<img src="${esc(WS.img)}" style="max-width:260px;display:block;margin-bottom:6px">`:'<p class=no>Hozir rasm saqlanmagan — quyidan yuklang.</p>'}<label>Rasmni yuklash / almashtirish (ixtiyoriy)<input type=file id=wi accept="image/*"></label>
+ <label>Writing Task 1 rasmini almashtirish (ixtiyoriy)<input type=file id=wi accept="image/*"></label>
  <p id=up></p><button onclick="A.updMock('${id}')">O'zgarishlarni saqlash</button> <button class=s onclick="A.t_mk()">Bekor qilish</button></div>`)};
 A.updMock=async id=>{const f=i=>$('#'+i).files[0],v=i=>$('#'+i).value,up=$('#up');if(!v('mt').trim())return alert('Sarlavha kerak');
  let L=null,R=null,W=null;
@@ -579,8 +573,8 @@ A.updMock=async id=>{const f=i=>$('#'+i).files[0],v=i=>$('#'+i).value,up=$('#up'
   if(L){L.sec.mockId=id;L.sec.audio=au||oldL.audio;await setDoc(doc(db,'sections',id+'_listening'),L.sec);await setDoc(doc(db,'keys',id+'_listening'),{map:L.map,transcript:v('ltr').trim()})}
   else{if(au)await setDoc(doc(db,'sections',id+'_listening'),{...oldL,audio:au});await setDoc(doc(db,'keys',id+'_listening'),{transcript:v('ltr').trim()},{merge:true})}
   if(R){R.sec.mockId=id;await setDoc(doc(db,'sections',id+'_reading'),R.sec);await setDoc(doc(db,'keys',id+'_reading'),{map:R.map})}
-  const img=f('wi')?await imgData(f('wi')):null;
-  if(W||img){const p={mockId:id,type:'writing'};if(W){p.kind=W.kind||'Academic';p.t1=W.task1||'';p.t2=W.task2||''}if(img)p.img=img;await setDoc(doc(db,'sections',id+'_writing'),p,{merge:true});if(img){const c=await getDoc(doc(db,'sections',id+'_writing')).catch(()=>null);if(!c?.data()?.img)alert('Diqqat: rasm saqlanmadi. Boshqa (kichikroq) rasm bilan urinib ko\'ring.')}}
+  const img=f('wi')?await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f('wi'))}):null;
+  if(W||img){const p={mockId:id,type:'writing'};if(W){p.kind=W.kind||'Academic';p.t1=W.task1||'';p.t2=W.task2||''}if(img)p.img=img;await setDoc(doc(db,'sections',id+'_writing'),p,{merge:true})}
   if(au&&oldL.audio?.id)fetch('/media/'+oldL.audio.id,{method:'DELETE',headers:{authorization:'Bearer '+getToken()}}).catch(()=>{});
   log('Mock tahrirlandi: '+v('mt'));alert('Saqlandi'+(L?` · Listening ${L.total} ta`:'')+(R?` · Reading ${R.total} ta savol`:''));A.t_mk()}
  catch(e){up.textContent='';alert('Xato: '+e.message)}};
@@ -642,12 +636,14 @@ A.t_pm=async()=>{
 window.SM=SM;Object.defineProperty(window,'SM',{get:()=>SM,set:v=>SM=v});
 A.pmGrp=v=>{PMG=v;A.t_pm()};
 A.perm=async(uid,sid,g)=>{await setDoc(doc(db,'permissions',uid+'_'+sid),{uid,sectionId:sid,mockId:sid.split('_')[0],granted:g},{merge:true});log(`Ruxsat ${g?'berildi':'olindi'}: ${sid}`);A.t_pm()};
+/* Guruhga ruxsat: berilgan sana (grantedDate) ham saqlanadi */
 A.gperm=async(groupName,sid,g)=>{
- const mid=sid.split('_')[0];
- await setDoc(doc(db,'group_permissions',gslug(groupName)+'_'+sid),{groupName,sectionId:sid,mockId:mid,granted:g,updatedAt:serverTimestamp()});
+ const mid=sid.split('_')[0],p=n=>String(n).padStart(2,'0'),d0=new Date(),
+  today=d0.getFullYear()+'-'+p(d0.getMonth()+1)+'-'+p(d0.getDate());
+ await setDoc(doc(db,'group_permissions',gslug(groupName)+'_'+sid),{groupName,sectionId:sid,mockId:mid,granted:g,grantedDate:g?today:'',updatedAt:serverTimestamp()});
  const stSnap=await col('students');
  const members=stSnap.docs.filter(d=>norm(d.data().group)===norm(groupName));
- await Promise.all(members.map(d=>setDoc(doc(db,'permissions',d.id+'_'+sid),{uid:d.id,sectionId:sid,mockId:mid,granted:g,fromGroup:groupName},{merge:true})));
+ await Promise.all(members.map(d=>setDoc(doc(db,'permissions',d.id+'_'+sid),{uid:d.id,sectionId:sid,mockId:mid,granted:g,fromGroup:groupName,grantedDate:g?today:''},{merge:true})));
  log(`Guruh ruxsati (${groupName}) ${g?'berildi':'olindi'}: ${sid} (${members.length} talaba)`);
  A.t_pm();
 };
@@ -672,7 +668,7 @@ async function rload(){
  RK=await col('keys').then(k=>{const o={};k.forEach(d=>o[d.id]=d.data().map||{});return o}).catch(async()=>{const o={};for(const m of ms.docs)for(const t of ['listening','reading']){const d=await getDoc(doc(db,'keys',m.id+'_'+t)).catch(()=>null);if(d&&d.exists())o[d.id]=d.data().map||{}}return o})}
 const grade=at=>{const k=RK[at.sectionId];if(!k)return null;const a=at.answers||{},nums=Object.keys(k).map(Number).sort((x,y)=>x-y);let c=0,w=0,b=0;
  const rows=nums.map(n=>{const g=norm(a[n]),ok=!!g&&k[n].includes(g);g?(ok?c++:w++):b++;return{n,given:a[n]||'',key:k[n].join(' / '),ok,blank:!g}});
- return{rows,c,w,b,tot:nums.length,bd:band(c,nums.length||40)}};
+ return{rows,c,w,b,tot:nums.length,bd:band(c,nums.length||40,at.type)}};
 const sb=at=>{if(!at)return{st:'-'};if(at.status!=='submitted')return{st:'prog'};const r=RES[at.id];
  if(at.type=='writing')return r?.band!=null?{st:'ok',band:r.band}:{st:'wait'};
  const g=grade(at);if(r?.band!=null)return{st:'ok',band:r.band,g};return g?{st:'ok',band:g.bd,auto:1,g}:{st:'wait'}};
@@ -709,6 +705,7 @@ function rtbl(){const full=RS.v=='a',rows=rrows(full?'':RS.mock,full?'':RS.date,
    </select>
    <button class=s onclick="A.bulkZip(this)">📦 ZIP eksport</button>
    <button class=s onclick="A.csv()">CSV eksport</button>
+   <button class=s onclick="A.grpPdf(this)">📄 Guruh PDF (barcha mocklar)</button>
    <button class=s onclick="A.bulkRetake()">🔁 Qayta ruxsat (tanlangan bo'lim)</button>
   </div>
  </div>`+
@@ -727,7 +724,8 @@ A.approveAll=async btn=>{
    const gr=grade(at);
    if(!gr)return;
    const old=RES[at.id];
-   if(!old||old.band==null||!Array.isArray(old.details)||!old.details.length){
+   /* Yangi shkala bo'yicha band o'zgargan (qo'lda o'zgartirilmagan) natijalar ham qayta hisoblanadi */
+   if(!old||old.band==null||!Array.isArray(old.details)||!old.details.length||(!old.manual&&old.band!==gr.bd)){
     targets.push({at,gr,old});
    }
   });
@@ -992,6 +990,37 @@ A.pdf=async btn=>{const mid=RS.sm,uid=RS.su,M=RD.M[mid]||{},S=RS.S||{},nm=RD.N[u
   await window.html2pdf().set({margin:[10,10,10,10],filename:fn,image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','h2','h3']}}).from(el).save()}
  catch(e){alert("PDF yaratib bo'lmadi ("+(e?.message||'internet yoki kutubxona xatosi')+"). Chop etish oynasi ochiladi — u yerda 'PDF sifatida saqlash' ni tanlang.");pr()}
  finally{if(btn){btn.disabled=false;btn.textContent=t0}}};
+
+/* ---------- Guruh PDF: tanlangan guruh o'quvchilarining barcha mocklari (ruxsat sanasi bilan) bitta faylda ---------- */
+A.grpPdf=async btn=>{
+ const grp=$('#exGrp')?.value||'';
+ if(!grp)return alert("Avval yuqoridagi ro'yxatdan guruhni tanlang");
+ const rows=rrows('','','',grp);
+ if(!rows.length)return alert("Bu guruhda hali topshirilgan mock yo'q");
+ const t0=btn?.textContent;if(btn){btn.disabled=true;btn.textContent='PDF tayyorlanmoqda…'}
+ try{
+  const gps=await col('group_permissions').catch(()=>({docs:[]})),PD={};
+  gps.docs.forEach(d=>{const x=d.data();if(norm(x.groupName)==norm(grp)&&x.granted&&x.grantedDate&&(!PD[x.mockId]||x.grantedDate<PD[x.mockId]))PD[x.mockId]=x.grantedDate});
+  const by={};rows.forEach(g=>(by[g.uid]=by[g.uid]||[]).push(g));
+  const ids=Object.keys(by).sort((a,b)=>String(RD.N[a]).localeCompare(String(RD.N[b])));
+  const v=at=>{const s=sb(at);return s.band!=null?s.band:s.st=='prog'?'Jarayonda':s.st=='wait'?'Baholanmagan':'—'};
+  const avg=u=>{const o=by[u].map(ovl).filter(x=>x!=null);return o.length?(Math.round(o.reduce((x,y)=>x+y)/o.length*2)/2).toFixed(1):'—'};
+  const H=`<div class=hd><img src="${LOGO}" alt=""><div><h1>TURKISTON LC</h1><div>Guruh natijalari: ${esc(grp)}</div></div></div>
+  <p>Sana: ${fd(new Date().toISOString().slice(0,10))} · Talabalar: ${ids.length}</p>
+  <h2>O'rtacha natijalar</h2>
+  <table><tr><th>Talaba</th><th>Mocklar soni</th><th>O'rtacha umumiy band</th></tr>${ids.map(u=>`<tr><td>${esc(RD.N[u]||'—')}</td><td>${by[u].length}</td><td><b>${avg(u)}</b></td></tr>`).join('')}</table>
+  <h2>Barcha mocklar bo'yicha batafsil</h2>
+  <table><tr><th>Talaba</th><th>Mock</th><th>Ruxsat sanasi</th><th>Ishlagan sana</th><th>Listening</th><th>Reading</th><th>Writing</th><th>Umumiy</th></tr>
+  ${ids.map(u=>by[u].sort((a,b)=>a.t-b.t).map(g=>`<tr><td>${esc(RD.N[u]||'—')}</td><td>${esc(RD.M[g.mockId]?.title||'—')}</td><td>${PD[g.mockId]?fd(PD[g.mockId]):'—'}</td><td>${fd(g.d)}</td>${SEC.map(t=>`<td>${v(g.S[t])}</td>`).join('')}<td><b>${ovl(g)??'—'}</b></td></tr>`).join('')).join('')}</table>`;
+  if(!window.html2pdf)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';s.onload=ok;s.onerror=no;document.head.append(s)});
+  const el=document.createElement('div');el.className='rp';el.style.cssText='width:720px;background:#fff;color:#000;font:12px/1.5 Arial,sans-serif';el.innerHTML=H;
+  await Promise.all([...el.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
+  await window.html2pdf().set({margin:[10,10,10,10],filename:'Guruh - '+safeFile(grp)+'.pdf',image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','h2']}}).from(el).save();
+  log('Guruh PDF: '+grp);
+ }catch(e){alert("PDF yaratib bo'lmadi: "+(e?.message||e))}
+ finally{if(btn){btn.disabled=false;btn.textContent=t0}}
+};
+
 A.csv=()=>{const r=RS.cur||[],val=at=>{const s=sb(at);return s.band!=null?s.band:s.st=='prog'?'Jarayonda':s.st=='wait'?'Baholanmagan':''};
  const l=['Talaba,Guruh,Mock,Sana,Listening,Reading,Writing,Umumiy',...r.map(g=>[RD.N[g.uid],RD.G[g.uid],RD.M[g.mockId]?.title,fd(g.d),...SEC.map(t=>val(g.S[t])),ovl(g)??''].map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(','))].join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+l],{type:'text/csv'}));a.download='natijalar.csv';a.click()};
