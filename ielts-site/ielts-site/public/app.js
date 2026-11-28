@@ -175,15 +175,15 @@ async function student(note='',tab=window.stab||'h'){window.stab=tab;const uid=a
  }).join('');
 
  const hist=rows.length?`<div class=card><h3>Batafsil natijalar tarixi</h3><table><tr><th>Mock</th><th>Bo'lim</th><th>Band</th><th>To'g'ri</th><th>Sana</th><th>Yuklab olish</th></tr>${rows.map(x=>`<tr><td>${esc(M[x.r.mockId]?.title||'—')}</td><td>${IC[x.type]||''} ${NM[x.type]||''}</td><td><b>${x.r.band}</b></td><td>${x.r.raw!=null?x.r.raw+'/'+x.r.total:'—'}</td><td>${x.t?new Date(x.t).toLocaleDateString('uz'):'—'}</td><td>${x.r.mockId?`<button class=s style="padding:5px 10px;margin:0" onclick="A.myPdf('${x.r.mockId}',this)">⬇ PDF</button>`:'—'}</td></tr>`).join('')}</table></div>`:`<div class=card><p class=mut>Hali tasdiqlangan natija yo'q</p></div>`;
- const pr=avg!=null?Math.min(100,Math.round(avg/tb*100)):0,TT={h:'Dashboard',m:'Mock imtihonlar',r:'Natijalarim',b:'Yutuqlar'};
- shell([['h','Dashboard','⌂'],['m','Mocklar','📝'],['r','Natijalar','📊'],['b','Yutuqlar','🏅']],tab,'A.stab',TT[tab],me.group||'Talaba',me.name);
+ const pr=avg!=null?Math.min(100,Math.round(avg/tb*100)):0,TT={h:'Dashboard',m:'Mock imtihonlar',r:'Natijalarim',b:'Yutuqlar',c:'Sertifikatlar'};
+ shell([['h','Dashboard','⌂'],['m','Mocklar','📝'],['r','Natijalar','📊'],['c','Sertifikatlar','🎓'],['b','Yutuqlar','🏅']],tab,'A.stab',TT[tab],me.group||'Talaba',me.name);
  $('#pg').innerHTML=(note?`<div class=note>${note}</div>`:'')+(tab=='h'?`<div class=dg><div>
  <div class=hero2><h2>${gr}, ${esc(me.name)}! 👋</h2><p>${me.group?`Guruh: <b>${esc(me.group)}</b> · `:''}Muntazamlik — mahoratning kaliti.</p>${avg!=null?`<div class=pb><i style="width:${pr}%"></i></div><p style="margin-top:6px;font-size:13px">Maqsad ${tb.toFixed(1)} ga: ${pr}%</p>`:''}</div>
  <div class=sg>${sc('🎯','#1fa463',tb.toFixed(1),'Maqsad band',"A.tb()")}${sc('📈','#6c3df4',avg!=null?avg.toFixed(1):'—',"O'rtacha band")}${sc('📅','#ef4444',dl!=null?(dl>0?dl:0):'—','Imtihongacha (kun)',"A.ed()")}${sc('⏱️','#f59e0b',mins<60?Math.round(mins)+' daq':(mins/60).toFixed(1)+' soat','Mashq vaqti')}${sc('🔥','#f97316',streak,'Kunlik seriya')}</div>
  <div class=card><h3>Haftalik natijalar</h3><div class=tabs>${[['all','Hammasi'],['listening','Listening'],['reading','Reading'],['writing','Writing']].map(([k,l])=>`<a class="${ct==k?'d':''}" onclick="A.cht('${k}')">${l}</a>`).join('')}</div>${chart}</div>
  <div class=card><h3>Tezkor start</h3>${qs}</div></div>
  <div><div class=card>${cal}</div><div class=card><h3>Yutuqlar <small>${BG.filter(x=>x[3]).length}/${BG.length}</small></h3><div class=bg>${BG.map(b=>`<div class="${b[3]?'':'off'}" title="${esc(b[2])}"><b>${b[0]}</b>${b[1]}</div>`).join('')}</div></div></div></div>`
- :tab=='m'?`<div class=card><h3>Mock imtihonlar</h3>${mocks}</div>`:tab=='r'?`${mockCards}${hist}`
+ :tab=='m'?`<div class=card><h3>Mock imtihonlar</h3>${mocks}</div>`:tab=='r'?`${mockCards}${hist}`:tab=='c'?certTab(M,T,R,stuMocks)
  :`<div class=card><h3>Yutuqlar</h3><div class=bg style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${BG.map(b=>`<div class="${b[3]?'':'off'}"><b>${b[0]}</b>${b[1]}<br><small>${b[2]}</small></div>`).join('')}</div></div>`)};
 
 /* ---------- Talaba uchun barcha savollar ro'yxatini olish (results.details yoki keys orqali) ---------- */
@@ -287,6 +287,95 @@ A.myPdf=async(mid,btn)=>{
    await window.html2pdf().set({margin:[10,10,10,10],filename:fn,image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','h2','h3']}}).from(el).save()}
   catch(e){alert("PDF yaratib bo'lmadi ("+(e?.message||'internet xatosi')+"). Chop etish oynasi ochiladi — u yerda 'PDF sifatida saqlash' ni tanlang.");pr()}
  }finally{if(btn){btn.disabled=false;btn.textContent=t0}}
+};
+
+/* ---------- Sertifikatlar (Test Report Form uslubidagi mock sertifikat) ---------- */
+const MON=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'],pad2=n=>String(n).padStart(2,'0');
+const cefr=b=>b>=8.5?'C2':b>=7?'C1':b>=5.5?'B2':b>=4?'B1':'A2';
+const hnum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return String(100000+h%900000)};
+const certBands=(mid,R)=>SEC.map(t=>R[mid+'_'+t]?.band??null);
+/* Umumiy band: 2 ta bo'lim bo'lsa 2 tasining, 3 ta bo'lsa 3 tasining o'rtachasi (0.5 ga yaxlitlanadi) */
+const certOverall=bs=>{const v=bs.filter(x=>x!=null);return v.length>=2?Math.round(v.reduce((x,y)=>x+y,0)/v.length*2)/2:null};
+
+function certTab(M,T,R,mids){
+ const list=mids.map(mid=>{const bs=certBands(mid,R),ov=certOverall(bs),m=M[mid]||{};
+  return `<div class=qs><span><b>${esc(m.title||'Mock')}</b> <small class=mut>${esc(m.date||'')}</small><br><small>🎧 ${bs[0]??'—'} · 📖 ${bs[1]??'—'} · ✍️ ${bs[2]??'—'} · Umumiy: <b>${ov??'—'}</b></small></span>${ov!=null?`<button onclick="A.cert('${mid}',this)">⬇ Sertifikat yuklash</button>`:'<small class=mut>Kamida 2 ta bo\'lim natijasi kerak</small>'}</div>`}).join('')||"<p class=mut>Hali topshirilgan mock yo'q</p>";
+ return `<div class=card><h3>Mening rasmim</h3><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+  <div style="width:90px;height:120px;border:1px solid var(--ln);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#f1f5f9">${me.photo?`<img src="${esc(me.photo)}" style="width:100%;height:100%;object-fit:cover" alt="">`:'<small class=mut>Rasm yo\'q</small>'}</div>
+  <div><input type=file accept="image/*" onchange="A.photo(this)"><p class=mut style="margin-top:6px">Yuzingiz aniq ko'ringan rasm yuklang (3x4). U sertifikatdagi rasm joyiga qo'yiladi.</p></div></div></div>
+ <div class=card><h3>Sertifikatlarim</h3>${list}</div>`}
+
+A.photo=async inp=>{const f=inp.files[0];if(!f)return;
+ if(!/^image\//.test(f.type))return alert('Rasm faylini tanlang');
+ try{const url=await new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(f);
+   im.onload=()=>{const W=300,H=400,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),s=Math.max(W/im.width,H/im.height),w=im.width*s,h=im.height*s;
+    x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,(W-w)/2,(H-h)/2,w,h);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.85))};
+   im.onerror=()=>no(Error("Rasm o'qilmadi"));im.src=u});
+  await updateDoc(doc(db,'students',auth.currentUser.uid),{photo:url});me.photo=url;student('',window.stab)}
+ catch(e){alert('Rasm saqlanmadi: '+(e?.message||e))}};
+
+/* Stamp: Turkiston LC logotipi markazda, atrofida doira yozuvlar */
+const certStamp=()=>`<div style="position:relative;width:150px;height:150px;transform:rotate(-8deg)">
+ <svg width="150" height="150" viewBox="0 0 150 150" xmlns="http://www.w3.org/2000/svg" style="position:absolute;left:0;top:0">
+  <defs><path id="stT" d="M 17,75 A 58,58 0 0,1 133,75"/><path id="stB" d="M 9,75 A 66,66 0 0,0 141,75"/></defs>
+  <circle cx="75" cy="75" r="72" fill="none" stroke="#9b1c9b" stroke-width="3"/>
+  <circle cx="75" cy="75" r="51" fill="none" stroke="#9b1c9b" stroke-width="1.5"/>
+  <text font-family="Arial" font-size="11" font-weight="700" fill="#9b1c9b" letter-spacing="2"><textPath href="#stT" startOffset="50%" text-anchor="middle">TURKISTON LC</textPath></text>
+  <text font-family="Arial" font-size="10" font-weight="700" fill="#9b1c9b" letter-spacing="2"><textPath href="#stB" startOffset="50%" text-anchor="middle">MOCK TEST · VALIDATED</textPath></text>
+ </svg>
+ <img src="${LOGO}" alt="" style="position:absolute;left:30px;top:30px;width:90px;height:90px;border-radius:50%;opacity:.9">
+</div>`;
+
+A.cert=async(mid,btn)=>{
+ const M=ST_CACHE.M[mid]||{},R=ST_CACHE.R,T=ST_CACHE.T,bs=certBands(mid,R),ov=certOverall(bs);
+ if(ov==null)return alert("Sertifikat uchun kamida 2 ta bo'lim natijasi kerak");
+ const ms=Object.keys(T).filter(k=>k.startsWith(mid+'_')&&T[k].status==='submitted').map(k=>T[k].submittedAt?.toMillis?.()||0),
+  d=new Date(Math.max(0,...ms)||Date.now()),dt=pad2(d.getDate())+'/'+MON[d.getMonth()]+'/'+d.getFullYear(),
+  n0=new Date(),issue=pad2(n0.getDate())+'/'+MON[n0.getMonth()]+'/'+n0.getFullYear(),nm=me.name||'Talaba',
+  f1=n=>n==null?'—':Number(n).toFixed(1),
+  bx='display:inline-block;min-width:58px;padding:7px 8px;border:1px solid #888;background:#eee;text-align:center;font-weight:700;font-size:15px',
+  lb='font-size:12px;color:#333;margin-bottom:4px',fl='border:1px solid #777;padding:8px 10px;font-weight:700;font-size:13px;background:#f1f1f1;margin-top:3px';
+ const H=`<div style="width:720px;box-sizing:border-box;padding:26px 30px 22px;background:#fff;color:#111;font:13px/1.4 Arial,sans-serif;border:3px double #7a1a8c">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+   <div style="display:flex;align-items:center;gap:12px"><img src="${LOGO}" style="width:66px;height:66px;border-radius:50%" alt=""><div><div style="font-size:26px;font-weight:900;letter-spacing:1px;color:#7a1a8c">TURKISTON LC</div><div style="font-size:11px;color:#555">IELTS Mock Test Center</div></div></div>
+   <div style="text-align:right;font-size:11px;color:#555;font-weight:700">MOCK TEST<br>CERTIFICATE</div>
+  </div>
+  <div style="display:flex;gap:14px;align-items:center;margin-top:18px"><div style="font-size:22px;font-weight:800">Test Report Form</div><div style="flex:1;border:1px solid #777;padding:7px;text-align:center;font-size:15px">IELTS Academic — Mock</div></div>
+  <div style="font-size:10.5px;color:#555;margin-top:6px">This certificate is issued by Turkiston LC for a practice (mock) test. It is not an official IELTS Test Report Form.</div>
+  <div style="display:flex;gap:14px;margin-top:16px;padding-top:14px;border-top:2px solid #ccc">
+   <div style="flex:1"><div style="${lb}">Centre</div><div style="${fl}">Turkiston LC</div></div>
+   <div style="flex:1"><div style="${lb}">Test Date</div><div style="${fl}">${dt}</div></div>
+   <div style="flex:1"><div style="${lb}">Candidate Number</div><div style="${fl}">${hnum(auth.currentUser.uid+mid)}</div></div>
+  </div>
+  <div style="font-size:15px;font-weight:800;margin-top:18px">Candidate Details</div>
+  <div style="display:flex;gap:18px;margin-top:8px">
+   <div style="flex:1">
+    <div style="${lb}">Candidate Name</div><div style="${fl};font-size:15px;background:#e3e3e3">${esc(nm).toUpperCase()}</div>
+    <div style="${lb};margin-top:12px">Candidate ID</div><div style="${fl};background:#e3e3e3">${esc(me.login||'—').toUpperCase()}</div>
+    <div style="${lb};margin-top:12px">Group</div><div style="${fl}">${esc(me.group||'—')}</div>
+    <div style="${lb};margin-top:12px">Mock</div><div style="${fl}">${esc(M.title||'—')}</div>
+   </div>
+   <div style="width:132px;height:172px;border:1px solid #999;background:#f4f4f4;display:flex;align-items:center;justify-content:center;overflow:hidden">${me.photo?`<img src="${esc(me.photo)}" style="width:100%;height:100%;object-fit:cover" alt="">`:'<span style="font-size:11px;color:#888">PHOTO</span>'}</div>
+  </div>
+  <div style="font-size:15px;font-weight:800;margin-top:18px;border-top:2px solid #ccc;padding-top:12px">Test Results</div>
+  <div style="display:flex;gap:10px;margin-top:8px;align-items:flex-end;justify-content:space-between">
+   ${[['Listening',f1(bs[0])],['Reading',f1(bs[1])],['Writing',f1(bs[2])],['Speaking','—'],['Overall Band Score',f1(ov)],['CEFR Level (approx.)',cefr(ov)]].map(x=>`<div style="text-align:center"><div style="${lb}">${x[0]}</div><span style="${bx}">${x[1]}</span></div>`).join('')}
+  </div>
+  <div style="display:flex;gap:16px;margin-top:20px;align-items:center">
+   <div style="flex:1;border:1px solid #777;height:140px;padding:8px"><div style="font-weight:700;font-size:12px">Administrator Comments</div><div style="font-size:12px;margin-top:6px;color:#333">Candidate: ${esc(nm)}<br>Mock: ${esc(M.title||'—')}<br>Sections: ${SEC.filter((t,i)=>bs[i]!=null).join(', ')}</div></div>
+   <div style="width:170px;text-align:center"><div style="font-weight:700;font-size:12px;margin-bottom:2px">Validation Stamp</div><div style="display:flex;justify-content:center">${certStamp()}</div></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:12px"><div>Issue Date: <b>${issue}</b></div><div>Report Form Number: <b>TLC/${d.getFullYear()}/${hnum(mid+auth.currentUser.uid)}</b></div></div>
+ </div>`;
+ const fn=('Sertifikat - '+nm+' - '+(M.title||'mock')).replace(/[\\/:*?"<>|]+/g,' ').trim()+'.pdf',
+  pr=()=>{const w=document.createElement('div');w.id='rep';w.className='rp';w.innerHTML=H;document.body.append(w);const t1=document.title;document.title=fn.replace(/\.pdf$/,'');const fin=()=>{w.remove();document.title=t1;removeEventListener('afterprint',fin)};addEventListener('afterprint',fin);setTimeout(()=>window.print(),100)},
+  lbj=()=>window.html2pdf?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';s.onload=ok;s.onerror=no;document.head.append(s)}),
+  t0=btn?.textContent;if(btn){btn.disabled=true;btn.textContent='Tayyorlanmoqda…'}
+ try{await lbj();const el=document.createElement('div');el.style.cssText='width:720px;background:#fff';el.innerHTML=H;
+  await Promise.all([...el.querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})));
+  await window.html2pdf().set({margin:[8,8,8,8],filename:fn,image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(el).save()}
+ catch(e){alert("PDF yaratib bo'lmadi ("+(e?.message||'internet xatosi')+"). Chop etish oynasi ochiladi — u yerda 'PDF sifatida saqlash' ni tanlang.");pr()}
+ finally{if(btn){btn.disabled=false;btn.textContent=t0}}
 };
 
 A.stab=t=>student('',t);A.cm=d=>{window.cm=(window.cm||0)+d;student('',window.stab)};A.cht=t=>{window.ct=t;student('',window.stab)};
