@@ -335,38 +335,55 @@ A.cert=async(mid,btn)=>{
   f1=n=>n==null?'—':Number(n).toFixed(1),
   bx='display:inline-block;min-width:58px;padding:7px 8px;border:1px solid #888;background:#eee;text-align:center;font-weight:700;font-size:15px',
   lb='font-size:12px;color:#333;margin-bottom:4px',fl='border:1px solid #777;padding:8px 10px;font-weight:700;font-size:13px;background:#f1f1f1;margin-top:3px';
- const H=`<div style="width:720px;box-sizing:border-box;padding:26px 30px 22px;background:#fff;color:#111;font:13px/1.4 Arial,sans-serif;border:3px double #7a1a8c">
+ const parts=nm.trim().split(/\s+/),fam=parts[0]||'',fst=parts.slice(1).join(' '),
+  wb='border:1px solid #666;background:#fff;padding:8px 10px;font-size:13px;min-height:18px;box-sizing:border-box',
+  gb='border:1px solid #666;background:#dcdcdc;padding:8px 10px;font-size:13px;min-height:18px;box-sizing:border-box',
+  row=(l,v,g,w)=>`<div style="display:flex;align-items:center;margin-top:11px"><div style="width:128px;font-size:13px;line-height:1.2">${l}</div><div style="${g?gb:wb};${w?'width:'+w:'flex:1'}">${v}</div></div>`,
+  hr='<div style="border-top:2px solid #ccc;margin:16px 0 0"></div>';
+ const H=`<div style="width:720px;box-sizing:border-box;padding:24px 28px 18px;background:#fff;color:#111;font:13px/1.35 Arial,sans-serif">
   <div style="display:flex;justify-content:space-between;align-items:center">
-   <div style="display:flex;align-items:center;gap:12px"><img src="${LOGO}" style="width:66px;height:66px;border-radius:50%" alt=""><div><div style="font-size:26px;font-weight:900;letter-spacing:1px;color:#7a1a8c">TURKISTON LC</div><div style="font-size:11px;color:#555">IELTS Mock Test Center</div></div></div>
-   <div style="text-align:right;font-size:11px;color:#555;font-weight:700">MOCK TEST<br>CERTIFICATE</div>
+   <div style="display:flex;align-items:center;gap:12px"><img src="${LOGO}" style="width:70px;height:70px;border-radius:50%" alt=""><div style="font-size:34px;font-weight:900;letter-spacing:1px;color:#111;line-height:1">TURKISTON LC</div></div>
+   <div style="text-align:right;font-size:11px;font-weight:700;color:#444;line-height:1.3">MOCK TEST<br>REPORT</div>
   </div>
-  <div style="display:flex;gap:14px;align-items:center;margin-top:18px"><div style="font-size:22px;font-weight:800">Test Report Form</div><div style="flex:1;border:1px solid #777;padding:7px;text-align:center;font-size:15px">IELTS Academic — Mock</div></div>
-  <div style="font-size:10.5px;color:#555;margin-top:6px">This certificate is issued by Turkiston LC for a practice (mock) test. It is not an official IELTS Test Report Form.</div>
-  <div style="display:flex;gap:14px;margin-top:16px;padding-top:14px;border-top:2px solid #ccc">
-   <div style="flex:1"><div style="${lb}">Centre</div><div style="${fl}">Turkiston LC</div></div>
-   <div style="flex:1"><div style="${lb}">Test Date</div><div style="${fl}">${dt}</div></div>
-   <div style="flex:1"><div style="${lb}">Candidate Number</div><div style="${fl}">${hnum(auth.currentUser.uid+mid)}</div></div>
+  <div style="display:flex;gap:18px;align-items:center;margin-top:16px"><div style="font-size:19px;font-weight:800;width:200px">Test Report Form</div><div style="flex:1;${wb};text-align:center;font-size:15px">IELTS Academic — Mock</div></div>
+  <div style="display:flex;gap:12px;margin-top:8px"><div style="font-weight:800;font-size:12px">NOTE</div><div style="font-size:10px;color:#444;font-style:italic;line-height:1.4">This report is issued by Turkiston LC for a practice (mock) test. It is not an official IELTS Test Report Form and cannot be used for any official purpose.</div></div>
+  <div style="display:flex;align-items:center;gap:10px;margin-top:16px">
+   <div style="font-size:13px">Centre Number</div><div style="${wb};width:104px">TLC</div>
+   <div style="font-size:13px;margin-left:auto">Test Date</div><div style="${wb};width:118px">${dt}</div>
+   <div style="font-size:13px;margin-left:auto">Candidate Number</div><div style="${wb};width:104px">${hnum(auth.currentUser.uid+mid)}</div>
   </div>
-  <div style="font-size:15px;font-weight:800;margin-top:18px">Candidate Details</div>
-  <div style="display:flex;gap:18px;margin-top:8px">
-   <div style="flex:1">
-    <div style="${lb}">Candidate Name</div><div style="${fl};font-size:15px;background:#e3e3e3">${esc(nm).toUpperCase()}</div>
-    <div style="${lb};margin-top:12px">Candidate ID</div><div style="${fl};background:#e3e3e3">${esc(me.login||'—').toUpperCase()}</div>
-    <div style="${lb};margin-top:12px">Group</div><div style="${fl}">${esc(me.group||'—')}</div>
-    <div style="${lb};margin-top:12px">Mock</div><div style="${fl}">${esc(M.title||'—')}</div>
-   </div>
-   <div style="width:132px;height:172px;border:1px solid #999;background:#f4f4f4;display:flex;align-items:center;justify-content:center;overflow:hidden">${me.photo?`<img src="${esc(me.photo)}" style="width:100%;height:100%;object-fit:cover" alt="">`:'<span style="font-size:11px;color:#888">PHOTO</span>'}</div>
+  ${hr}
+  <div style="font-size:15px;font-weight:800;margin-top:12px">Candidate Details</div>
+  <div style="display:flex;gap:16px;align-items:flex-start">
+   <div style="flex:1">${row('Family Name',esc(fam).toUpperCase(),1)}${row('First Name(s)',esc(fst).toUpperCase(),1)}${row('Candidate ID',esc(me.login||'').toUpperCase(),1,'60%')}</div>
+   <div style="width:138px;height:168px;margin-top:6px;border:1px solid #bbb;background:#f4f4f4;display:flex;align-items:center;justify-content:center;overflow:hidden">${me.photo?`<img src="${esc(me.photo)}" style="width:100%;height:100%;object-fit:cover" alt="">`:''}</div>
   </div>
-  <div style="font-size:15px;font-weight:800;margin-top:18px;border-top:2px solid #ccc;padding-top:12px">Test Results</div>
-  <div style="display:flex;gap:10px;margin-top:8px;align-items:flex-end;justify-content:space-between">
-   ${[['Listening',f1(bs[0])],['Reading',f1(bs[1])],['Writing',f1(bs[2])],['Speaking','—'],['Overall Band Score',f1(ov)],['CEFR Level (approx.)',cefr(ov)]].map(x=>`<div style="text-align:center"><div style="${lb}">${x[0]}</div><span style="${bx}">${x[1]}</span></div>`).join('')}
+  ${hr}
+  <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+   <div style="font-size:13px;width:128px">Date of Birth</div><div style="${wb};width:140px">${esc(me.dob||'')}</div>
+   <div style="font-size:13px;margin-left:12px">Sex</div><div style="${wb};width:40px;text-align:center">${esc(me.sex||'')}</div>
+   <div style="font-size:13px;margin-left:12px">Scheme Code</div><div style="${wb};flex:1">Mock Candidate</div>
   </div>
-  <div style="display:flex;gap:16px;margin-top:20px;align-items:center">
-   <div style="flex:1;border:1px solid #777;height:140px;padding:8px"><div style="font-weight:700;font-size:12px">Administrator Comments</div><div style="font-size:12px;margin-top:6px;color:#333">Candidate: ${esc(nm)}<br>Mock: ${esc(M.title||'—')}<br>Sections: ${SEC.filter((t,i)=>bs[i]!=null).join(', ')}</div></div>
-   <div style="width:170px;text-align:center"><div style="font-weight:700;font-size:12px;margin-bottom:2px">Validation Stamp</div><div style="display:flex;justify-content:center">${certStamp()}</div></div>
+  ${row('Country or Region of Origin',esc(me.region||''),0)}${row('Country of Nationality',esc(me.country||''),0)}${row('First Language',esc(me.lang||''),0)}
+  ${hr}
+  <div style="font-size:15px;font-weight:800;margin-top:12px">Test Results</div>
+  <div style="display:flex;gap:8px;margin-top:8px;align-items:center;justify-content:space-between">
+   ${[['Listening',f1(bs[0])],['Reading',f1(bs[1])],['Writing',f1(bs[2])],['Speaking','—'],['Overall<br>Band<br>Score',f1(ov)],['CEFR<br>Level',cefr(ov)]].map(x=>`<div style="display:flex;align-items:center;gap:6px"><div style="font-size:12.5px;font-weight:700;line-height:1.2">${x[0]}</div><div style="border:1px solid #666;background:#dcdcdc;min-width:44px;padding:9px 6px;text-align:center;font-size:13px;box-sizing:border-box">${x[1]}</div></div>`).join('')}
   </div>
-  <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:12px"><div>Issue Date: <b>${issue}</b></div><div>Report Form Number: <b>TLC/${d.getFullYear()}/${hnum(mid+auth.currentUser.uid)}</b></div></div>
+  ${hr}
+  <div style="font-size:13px;font-weight:800;margin-top:10px">Administrator Comments</div>
+  <div style="display:flex;gap:14px;margin-top:6px;align-items:stretch">
+   <div style="flex:1.5;${wb};height:150px;font-size:12px;color:#333;padding:8px">Mock: ${esc(M.title||'—')}<br>Group: ${esc(me.group||'—')}<br>Sections: ${SEC.filter((t,i)=>bs[i]!=null).join(', ')}</div>
+   <div style="flex:1;${wb};height:150px;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;font-size:13px;line-height:1.5;padding:8px">Mock result issued by Turkiston LC.<br>Not valid for official use.</div>
+   <div style="flex:1;${wb};height:150px;padding:4px 0;text-align:center"><div style="font-weight:800;font-size:13px">Validation Stamp</div><div style="display:flex;justify-content:center;margin-top:-4px;transform:scale(.82);transform-origin:top center">${certStamp()}</div></div>
+  </div>
+  <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:18px">
+   <div style="font-size:13px">Issue Date</div><div style="${wb};width:118px">${issue}</div>
+   <div style="font-size:13px;line-height:1.2;margin-left:14px">Test Report<br>Form Number</div><div style="${wb};width:178px">TLC/${d.getFullYear()}/${hnum(mid+auth.currentUser.uid)}</div>
+  </div>
+  <div style="margin-top:16px;border-top:1px solid #aaa;padding-top:8px;text-align:center;font-size:10.5px;color:#444">Turkiston LC — mock test report. This document is not an official IELTS result.</div>
  </div>`;
+
  const fn=('Sertifikat - '+nm+' - '+(M.title||'mock')).replace(/[\\/:*?"<>|]+/g,' ').trim()+'.pdf',
   pr=()=>{const w=document.createElement('div');w.id='rep';w.className='rp';w.innerHTML=H;document.body.append(w);const t1=document.title;document.title=fn.replace(/\.pdf$/,'');const fin=()=>{w.remove();document.title=t1;removeEventListener('afterprint',fin)};addEventListener('afterprint',fin);setTimeout(()=>window.print(),100)},
   lbj=()=>window.html2pdf?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';s.onload=ok;s.onerror=no;document.head.append(s)}),
