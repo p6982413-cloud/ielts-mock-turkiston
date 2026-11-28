@@ -22,6 +22,17 @@ function build(kind,txt){const j=JSON.parse(txt),k={},ps=[];let n=1;if(!Array.is
   else{if(!['mcq','tfng','match','short'].includes(g.type))throw Error(w+': noma\'lum type "'+g.type+'"');g2.q=(g.questions||[]).map(q=>{const m=q.n||n;n=m+1;ak(m,q.answer);return{n:m,t:q.text||'',o:(q.options||[]).map((x,i)=>typeof x=='string'?{l:LB(i),t:x}:{l:x.label,t:x.text})}});if(g.type=='tfng')g2.opts=(yn?['YES','NO','NOT GIVEN']:['TRUE','FALSE','NOT GIVEN']).map(x=>({l:x,t:''}))}
   return g2});ps.push({title:p.title||'Part '+(pi+1),intro:p.intro||'',passageTitle:p.passageTitle||'',passage:[].concat(p.passage||[]).join('\n\n'),groups:gs})});
  return{sec:{mockId:'',type:kind,v:2,minutes:Math.min(+j.minutes||60,60),parts:ps},map:k,total:Object.keys(k).length}}
+/* ---------- Saqlangan bo'limni tahrirlash uchun qayta JSON ga aylantirish ---------- */
+function unbuild(sec,map){if(!sec||!Array.isArray(sec.parts))return '';
+ const ans=n=>(map?.[n]||[]).join('/');
+ const parts=sec.parts.map(p=>{const o={title:p.title,intro:p.intro||''};if(p.passageTitle)o.passageTitle=p.passageTitle;if(p.passage)o.passage=p.passage.split(/\n\n/);
+  o.groups=p.groups.map(g=>{const r={type:g.type,title:g.title||''};if(g.ins)r.instructions=g.ins;if(g.img)r.image=g.img;
+   if(g.type=='fill'){r.text=g.text;r.answers={};(g.text.match(/\[(\d+)\]/g)||[]).forEach(x=>{const n=+x.slice(1,-1);r.answers[n]=ans(n)})}
+   else{if(g.type=='tfng'){if((g.opts||[])[0]?.l=='YES')r.variant='yn'}else if(g.opts?.length)r.options=g.opts.map(x=>({label:x.l,text:x.t}));
+    r.questions=(g.q||[]).map(q=>{const x={n:q.n,text:q.t};if(q.o?.length)x.options=q.o.map(y=>({label:y.l,text:y.t}));x.answer=ans(q.n);return x})}
+   return r});return o});
+ return JSON.stringify({minutes:sec.minutes||60,parts},null,1)}
+
 function qhtml(g){let h=`<div class=grp><h4>${X(g.title)}</h4><p class=ins>${fmt(g.ins)}</p>`;if(g.img&&/^(\/|https:)/.test(g.img))h+=`<img src="${X(g.img)}" style="max-width:100%">`;
  if(g.type=='fill')return h+`<div class=q>${fmt(g.text).replace(/\[(\d+)\]/g,(_,m)=>`<input type=text name=q${m} placeholder=${m} autocomplete=off spellcheck=false>`)}</div></div>`;
  if(g.type=='match')h+=`<div class=box>${g.opts.map(o=>`<div><b>${X(o.l)}</b> ${X(o.t)}</div>`).join('')}</div>`;
@@ -510,7 +521,7 @@ A.t_mk=async()=>{const ms=await col('mocks'),J=(id,l)=>`<h4>${l}</h4><textarea i
  <h4>📄 Audio transcript (ixtiyoriy)</h4><textarea id=ltr rows=5 placeholder="Xohlasangiz transcript matnini qo'ying (test tugagach talaba ko'radi). Bo'sh qoldirsangiz ko'rsatilmaydi"></textarea><input type=file accept=".txt,.md,text/plain" onchange="A.loadJ(this,'ltr')">
  ${J('rj','📖 Reading — JSON')}${J('wj','✍️ Writing — JSON')}<label>Writing Task 1 rasmi<input type=file id=wi accept="image/*"></label>
  <p id=up></p><button onclick="A.saveMock()">Saqlash</button></div>
- <div class=card><table>${ms.docs.map(d=>`<tr><td>${esc(d.data().title)}</td><td>${esc(d.data().date||'')}</td><td><button class=s onclick="A.delMock('${d.id}')">O'chirish</button></td></tr>`).join('')}</table></div>`)};
+ <div class=card><table>${ms.docs.map(d=>`<tr><td>${esc(d.data().title)}</td><td>${esc(d.data().date||'')}</td><td><button class=s onclick="A.editMock('${d.id}')">✏️ Tahrirlash</button> <button class=s onclick="A.delMock('${d.id}')">O'chirish</button></td></tr>`).join('')}</table></div>`)};
 const wnorm=txt=>{const j=JSON.parse(txt),T=Array.isArray(j.tasks)?j.tasks:[],g=x=>typeof x=='string'?x:Array.isArray(x)?x.map(g).filter(Boolean).join('\n'):x&&typeof x=='object'?Object.entries(x).filter(([k])=>!/^(n|id|type|kind|minutes|words|minWords|image|img)$/i.test(k)).map(([k,v])=>g(v)).filter(Boolean).join('\n'):x!=null?String(x):'';
  const w={kind:j.kind||'Academic',task1:g(j.task1||j.t1||T[0]),task2:g(j.task2||j.t2||T[1])};
  if(!String(w.task1).trim()||!String(w.task2).trim())throw Error('Writing JSON da "task1" va "task2" matni bo\'sh. Namuna tugmasidagi formatdan foydalaning.');return w};
@@ -527,6 +538,44 @@ A.saveMock=async()=>{const f=id=>$('#'+id).files[0],v=id=>$('#'+id).value,up=$('
   await setDoc(doc(db,'sections',Ws),{mockId:id,type:'writing',kind:W.kind||'Academic',t1:W.task1||W.t1||'',t2:W.task2||W.t2||'',img});
   log('Mock yaratildi: '+v('mt'));alert(`Saqlandi: Listening ${L.total} ta, Reading ${R.total} ta savol`);A.t_mk()}catch(e){up.textContent='';alert('Xato: '+e.message)}};
 A.delMock=async id=>{if(!confirm("O'chirilsinmi?"))return;const ls=(await getDoc(doc(db,'sections',id+'_listening'))).data();if(ls?.audio?.id)fetch('/media/'+ls.audio.id,{method:'DELETE',headers:{authorization:'Bearer '+getToken()}});for(const s of SEC){await deleteDoc(doc(db,'sections',id+'_'+s));await deleteDoc(doc(db,'keys',id+'_'+s))}await deleteDoc(doc(db,'mocks',id));log("Mock o'chirildi");A.t_mk()};
+
+/* ---------- Mockni tahrirlash (xato ketgan bo'lsa tuzatish) ---------- */
+const upAudio=async(F,up)=>{const aid=crypto.randomUUID(),C=3<<20,n=Math.ceil(F.size/C),H={authorization:'Bearer '+getToken()};
+ for(let i=0;i<n;i++){up.textContent=`Audio yuklanmoqda… ${i+1}/${n}`;const r=await fetch(`/media/${aid}?i=${i}`,{method:'POST',headers:H,body:F.slice(i*C,(i+1)*C)});if(!r.ok)throw Error('Audio yuklanmadi ('+r.status+')')}
+ if(!(await fetch(`/media/${aid}?done=1&chunks=${n}&size=${F.size}&type=${encodeURIComponent(F.type||'audio/mpeg')}`,{method:'POST',headers:H})).ok)throw Error('Audio yakunlanmadi');
+ return{id:aid,name:F.name,size:F.size}};
+A.editMock=async id=>{
+ const g=p=>getDoc(doc(db,p[0],p[1])).catch(()=>null);
+ const [m,ls,lk,rs,rk,ws]=await Promise.all([g(['mocks',id]),g(['sections',id+'_listening']),g(['keys',id+'_listening']),g(['sections',id+'_reading']),g(['keys',id+'_reading']),g(['sections',id+'_writing'])]);
+ if(!m?.exists())return alert('Mock topilmadi');
+ const M=m.data(),LS_=ls?.exists()?ls.data():null,RS_=rs?.exists()?rs.data():null,WS=ws?.exists()?ws.data():null,KL=lk?.exists()?lk.data():{},KR=rk?.exists()?rk.data():{};
+ const lj=unbuild(LS_,KL.map),rj=unbuild(RS_,KR.map),wj=WS?JSON.stringify({kind:WS.kind||'Academic',task1:WS.t1||'',task2:WS.t2||''},null,1):'';
+ const J=(i,l,v,note)=>`<h4>${l}</h4><p class=mut>${note}</p><textarea id=${i} rows=10 style="font-family:monospace" placeholder="Bo'sh qoldirsangiz — eskisi o'zgarmaydi">${esc(v)}</textarea><input type=file accept=".json,application/json" onchange="A.loadJ(this,'${i}')">`;
+ pg(`<div class=card><button class=s onclick="A.t_mk()">← Orqaga</button><h3 style="margin-top:10px">Mockni tahrirlash</h3>
+ <p class=mut>JSON maydonlari hozirgi saqlangan testdan to'ldirilgan. Xatoni to'g'rilang va "O'zgarishlarni saqlash" ni bosing. Maydonni butunlay bo'sh qoldirsangiz, o'sha bo'lim o'zgarmaydi.</p>
+ <div class=grid><input id=mt placeholder="Sarlavha" value="${esc(M.title||'')}"><input id=mn placeholder="Raqam" value="${esc(M.number||'')}"><input id=md type=date value="${esc(M.date||'')}"><input id=mdesc placeholder="Tavsif" value="${esc(M.desc||'')}"></div>
+ ${J('lj','🎧 Listening — JSON',lj,LS_&&!LS_.parts?"Bu mock eski formatda saqlangan — tahrirlash uchun yangi JSON kiriting.":"Savollar, javoblar va matnlarni shu yerda o'zgartiring.")}
+ <label>Audio faylni almashtirish (ixtiyoriy)${LS_?.audio?.name?' — hozirgi: '+esc(LS_.audio.name):''}<input type=file id=la accept="audio/*"></label>
+ <h4>📄 Audio transcript (ixtiyoriy)</h4><textarea id=ltr rows=5 placeholder="Bo'sh qoldirsangiz transcript ko'rsatilmaydi">${esc(KL.transcript||'')}</textarea><input type=file accept=".txt,.md,text/plain" onchange="A.loadJ(this,'ltr')">
+ ${J('rj','📖 Reading — JSON',rj,RS_&&!RS_.parts?"Bu mock eski formatda saqlangan — tahrirlash uchun yangi JSON kiriting.":"Passage matni, savollar va javoblarni shu yerda o'zgartiring.")}
+ ${J('wj','✍️ Writing — JSON',wj,'task1 va task2 matnini shu yerda o\'zgartiring.')}
+ <label>Writing Task 1 rasmini almashtirish (ixtiyoriy)<input type=file id=wi accept="image/*"></label>
+ <p id=up></p><button onclick="A.updMock('${id}')">O'zgarishlarni saqlash</button> <button class=s onclick="A.t_mk()">Bekor qilish</button></div>`)};
+A.updMock=async id=>{const f=i=>$('#'+i).files[0],v=i=>$('#'+i).value,up=$('#up');if(!v('mt').trim())return alert('Sarlavha kerak');
+ let L=null,R=null,W=null;
+ try{if(v('lj').trim())L=build('listening',v('lj'));if(v('rj').trim())R=build('reading',v('rj'));if(v('wj').trim())W=wnorm(v('wj'))}catch(e){return alert('JSON xato: '+e.message)}
+ if(!confirm("O'zgarishlar saqlansinmi?\n\nEslatma: talabalar allaqachon topshirgan natijalar o'zgarmaydi. Javob kaliti o'zgargan bo'lsa, Natijalar bo'limida natijani qayta saqlang."))return;
+ try{const old=(await getDoc(doc(db,'sections',id+'_listening')).catch(()=>null)),oldL=old?.exists()?old.data():{};
+  const au=f('la')?await upAudio(f('la'),up):null;up.textContent='Saqlanmoqda…';
+  await updateDoc(doc(db,'mocks',id),{title:v('mt').trim(),number:v('mn'),date:v('md'),desc:v('mdesc')});
+  if(L){L.sec.mockId=id;L.sec.audio=au||oldL.audio;await setDoc(doc(db,'sections',id+'_listening'),L.sec);await setDoc(doc(db,'keys',id+'_listening'),{map:L.map,transcript:v('ltr').trim()})}
+  else{if(au)await setDoc(doc(db,'sections',id+'_listening'),{...oldL,audio:au});await setDoc(doc(db,'keys',id+'_listening'),{transcript:v('ltr').trim()},{merge:true})}
+  if(R){R.sec.mockId=id;await setDoc(doc(db,'sections',id+'_reading'),R.sec);await setDoc(doc(db,'keys',id+'_reading'),{map:R.map})}
+  const img=f('wi')?await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f('wi'))}):null;
+  if(W||img){const p={mockId:id,type:'writing'};if(W){p.kind=W.kind||'Academic';p.t1=W.task1||'';p.t2=W.task2||''}if(img)p.img=img;await setDoc(doc(db,'sections',id+'_writing'),p,{merge:true})}
+  if(au&&oldL.audio?.id)fetch('/media/'+oldL.audio.id,{method:'DELETE',headers:{authorization:'Bearer '+getToken()}}).catch(()=>{});
+  log('Mock tahrirlandi: '+v('mt'));alert('Saqlandi'+(L?` · Listening ${L.total} ta`:'')+(R?` · Reading ${R.total} ta savol`:''));A.t_mk()}
+ catch(e){up.textContent='';alert('Xato: '+e.message)}};
 
 /* ---------- Ruxsatlar (Guruhlar + Individual talabalar) ---------- */
 let SM='',PMG='';
