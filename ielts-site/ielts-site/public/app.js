@@ -31,12 +31,18 @@ function qhtml(g){let h=`<div class=grp><h4>${X(g.title)}</h4><p class=ins>${fmt
 function landing(msg=''){app.innerHTML=`<div class=land><section class=lh><div class=logo><img src="${LOGO}" alt="">TURKISTON LC</div><h1>Computer-based IELTS mock imtihon platformasi</h1><p>Listening, Reading va Writing — haqiqiy kompyuter imtihoniga o'xshash muhitda.</p></section><section class=lf><div class=card><h3>Talaba kirishi</h3><input id=sl placeholder="Login kodi"><input id=sp type=password placeholder="Parol"><button onclick="A.login(0)">Kirish</button></div><div class=card><h3>Admin kirishi</h3><input id=ae placeholder="Admin email"><input id=ap type=password placeholder="Parol"><button onclick="A.login(1)">Kirish</button></div><p class=no>${msg}</p></section></div>`}
 function shell(tabs,tab,act,ttl,sub,who){app.innerHTML=`<div class=shell><aside class=side><div class=logo><img src="${LOGO}" alt="">TURKISTON LC</div><small>MENU</small>${tabs.map(t=>`<a class="ni ${t[0]==tab?'on':''}" onclick="${act}('${t[0]}')"><span>${t[2]}</span>${t[1]}</a>`).join('')}<div class=me><div class=av>${esc((who||'?')[0])}</div><div><b>${esc(who)}</b><br><small style="margin:0">${esc(sub)}</small></div><button class=s onclick="A.out()" title="Chiqish">⏻</button></div></aside><main><div class=top><h2>${ttl}</h2><span><small>${new Date().toLocaleDateString('uz')}</small><button class=s onclick="A.dk()" title="Tungi rejim">🌙</button></span></div><div id=pg>Yuklanmoqda…</div></main></div>`}
 A.login=async adm=>{try{await signInWithEmailAndPassword(auth,adm?$('#ae').value.trim():$('#sl').value.trim().toLowerCase()+DOM,adm?$('#ap').value:$('#sp').value)}catch(e){landing("Login yoki parol noto'g'ri")}};
-A.out=()=>signOut(auth);
+A.out=()=>{try{localStorage.removeItem('cur')}catch{}return signOut(auth)};
 let me={};
 onAuthStateChanged(auth,async u=>{if(!u)return landing();
  if(u.admin)return admin('stats');
  const s=await getDoc(doc(db,'students',u.uid)).catch(()=>null);
- if(s?.exists()&&s.data().active){me={id:u.uid,...s.data()};return student()}
+ if(s?.exists()&&s.data().active){me={id:u.uid,...s.data()};
+  /* Sahifa yangilanganda tugallanmagan test bo'lsa — o'sha joydan davom ettiramiz */
+  const cur=LS('cur');
+  if(cur){const a=await getDoc(doc(db,'attempts',u.uid+'_'+cur)).catch(()=>null);
+   if(a?.exists()&&a.data().status==='in_progress')return A.open(cur);
+   try{localStorage.removeItem('cur')}catch{}}
+  return student()}
  await signOut(auth);landing("Hisob faol emas yoki topilmadi")});
 
 /* ---------- Xavfsiz render (skriptlar o'chiriladi) ---------- */
@@ -212,7 +218,11 @@ A.review=async(mid,btn)=>{
     </table>
    </div>`;
   };
-  const html=(await buildSec('listening','🎧 Listening'))+(await buildSec('reading','📖 Reading'));
+  /* Audio transcript (admin kiritgan bo'lsa va Listening topshirilgan bo'lsa) */
+  const trB=async()=>{if(ST_CACHE.T[mid+'_listening']?.status!=='submitted')return '';
+   const kd=await getDoc(doc(db,'keys',mid+'_listening')).catch(()=>null),tr=kd?.exists()?(kd.data().transcript||''):'';
+   return tr?`<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">📄 Audio transcript</summary><div style="white-space:pre-wrap;margin-top:8px">${esc(tr)}</div></details>`:''};
+  const html=(await buildSec('listening','🎧 Listening'))+(await trB())+(await buildSec('reading','📖 Reading'));
   box.innerHTML=html||"<p class=mut>Tahlil uchun topshirilgan Listening yoki Reading topilmadi.</p>";
  }finally{if(btn){btn.disabled=false;btn.textContent=t0}}
 };
@@ -276,12 +286,15 @@ A.start=async(mid,t)=>{const uid=auth.currentUser.uid,sid=mid+'_'+t;
  const allowed=await hasSectionAccess(uid,sid,grp);
  if(!allowed)return alert("Bu bo'limga sizga yoki guruhingizga ruxsat berilmagan.");
  try{await setDoc(doc(db,'permissions',uid+'_'+sid),{uid,sectionId:sid,mockId:mid,granted:true},{merge:true}).catch(()=>{});
+  try{localStorage.removeItem('ap_'+uid+'_'+sid)}catch{}
   await setDoc(doc(db,'attempts',uid+'_'+sid),{uid,sectionId:sid,mockId:mid,type:t,startedAt:serverTimestamp(),status:'in_progress',answers:{}})}
  catch(e){return alert("Boshlab bo'lmadi: ruxsat yo'q yoki bo'lim allaqachon boshlangan")}A.open(sid)};
 
 A.open=async sid=>{const uid=auth.currentUser.uid,aid=uid+'_'+sid;
  const [as,ss,pe]=await Promise.all([getDoc(doc(db,'attempts',aid)),getDoc(doc(db,'sections',sid)),getDoc(doc(db,'permissions',aid)).catch(()=>null)]);
- const at=as.data(),sc=ss.data();if(at.status!=='in_progress')return student();
+ const at=as.data(),sc=ss.data();if(at.status!=='in_progress'){try{localStorage.removeItem('cur')}catch{}return student()}
+ /* Joriy test belgilanadi: sahifa yangilansa shu testga qaytariladi */
+ try{localStorage.setItem('cur',sid)}catch{}
  const extra=+(pe?.exists()?pe.data().extra:0)||0;
  const start=at.startedAt.toMillis(),end=start+(Math.min(sc.minutes||60,60)+extra)*6e4,t=sc.type,ans=at.answers||{};let done=false,aud=null;
  const ex=document.createElement('div');ex.className='exam';
@@ -294,10 +307,21 @@ A.open=async sid=>{const uid=auth.currentUser.uid,aid=uid+'_'+sid;
   sc.parts.forEach(p=>{const a=document.createElement('div'),b=document.createElement('div');a.innerHTML=`<h3>${X(p.title)}</h3><p>${fmt(p.intro)}</p>${p.passage?`<h3>${X(p.passageTitle)}</h3>${p.passage.split(/\n\n/).map(x=>`<p>${fmt(x)}</p>`).join('')}`:''}`;b.innerHTML=p.groups.map(qhtml).join('');hl(a);hl(b);L.append(a);R.append(b);Lp.push(a);Rp.push(b)});
   const show=i=>{Lp.forEach((e,j)=>{e.hidden=Rp[j].hidden=j!=i});[...$('#pt').children].forEach((x,j)=>x.className=j==i?'d':'')};
   $('#pt').innerHTML=sc.parts.map(p=>`<a>${X(p.title)}</a>`).join('');[...$('#pt').children].forEach((x,j)=>x.onclick=()=>show(j));go=el=>{const i=Rp.findIndex(r=>r.contains(el));i>=0&&show(i)};show(0);
-  if(t=='listening'){const src=typeof sc.audio=='string'?'/'+sc.audio.replace(/^\/+/,''):'/media/'+sc.audio.id+'?t='+encodeURIComponent(getToken()),au=$('#au'),exp=()=>(Date.now()-start)/1000;aud=new Audio(src);
-   aud.onloadedmetadata=()=>{aud.currentTime=Math.min(exp(),aud.duration);au.textContent='Audio ijro etilmoqda';aud.play().catch(()=>{au.innerHTML='<button>▶ Audioni yoqish</button>';au.onclick=()=>aud.play()})};
-   aud.onpause=()=>{if(!done&&!aud.ended)aud.play().catch(()=>{})};aud.onratechange=()=>aud.playbackRate=1;aud.onerror=()=>au.innerHTML='<span class=no>Audio topilmadi</span>';
-   const ai=setInterval(()=>{if(done)return clearInterval(ai);if(!aud.ended&&Math.abs(aud.currentTime-exp())>3)aud.currentTime=exp()},1000)}}
+  if(t=='listening'){const src=typeof sc.audio=='string'?'/'+sc.audio.replace(/^\/+/,''):'/media/'+sc.audio.id+'?t='+encodeURIComponent(getToken()),au=$('#au'),pk='ap_'+aid;
+   /* Audio pozitsiyasi saqlanadi: internet uzilsa yoki sahifa yangilansa, to'xtagan joyidan davom etadi */
+   let pos=+LS(pk)||0,last=0;
+   const mk=()=>{aud=new Audio(src);
+    aud.onloadedmetadata=()=>{aud.currentTime=Math.min(pos,aud.duration||pos);au.textContent='Audio ijro etilmoqda';aud.play().catch(()=>{au.innerHTML='<button>▶ Audioni yoqish</button>';au.onclick=()=>aud.play()})};
+    aud.ontimeupdate=()=>{if(aud.currentTime>0&&!aud.seeking){pos=aud.currentTime;if(Date.now()-last>2000){last=Date.now();try{localStorage.setItem(pk,String(pos))}catch{}}}};
+    aud.onpause=()=>{if(!done&&!aud.ended)aud.play().catch(()=>{})};
+    aud.onratechange=()=>aud.playbackRate=1;
+    aud.onwaiting=()=>au.textContent='⏳ Internet sekin — audio kutmoqda…';
+    aud.onplaying=()=>au.textContent='Audio ijro etilmoqda';
+    aud.onerror=()=>{au.innerHTML='<span class=no>Internet uzildi — ulanganda audio qolgan joyidan davom etadi</span>'}};
+   mk();
+   const rec=()=>{if(done||aud.ended)return;if(aud.error||aud.networkState==3||aud.readyState===0){const o=aud;o.onpause=null;o.onerror=null;o.pause();mk()}else aud.play().catch(()=>{})};
+   addEventListener('online',rec);
+   const ai=setInterval(()=>{if(done)return clearInterval(ai);if(navigator.onLine&&aud&&(aud.error||aud.networkState==3))rec()},3000)}}
  if(t=='listening'&&!sc.parts){L.innerHTML=`<h3>Listening</h3><p>Audio avtomatik ijro etiladi. To'xtatish, oldinga/orqaga surish va tezlikni o'zgartirish mumkin emas.</p><div id=au></div>`;mount(R,sc.html);
   Promise.resolve(sc.audio||Promise.reject()).then(url=>{aud=new Audio('/'+String(url).replace(/^\/+/,''));const exp=()=>(Date.now()-start)/1000;
    aud.onloadedmetadata=()=>{aud.currentTime=Math.min(exp(),aud.duration);aud.play().catch(()=>$('#au').innerHTML='<button id=pa>Audioni yoqish</button>',$('#au').onclick=()=>aud.play())};
@@ -322,7 +346,7 @@ A.open=async sid=>{const uid=auth.currentUser.uid,aid=uid+'_'+sid;
   const paint=()=>{const a=col2();nv.innerHTML=names.map(n=>`<a class="${a[n.slice(1)]?'d':''}" data-n="${n}">${n.slice(1)}</a>`).join('')};
   nv.onclick=e=>{const n=e.target.dataset?.n;if(n){const el=ex.querySelector(`[name=${n}]`);go(el);el?.scrollIntoView({block:'center'})}};ex.addEventListener('input',paint);paint()}
  const submit=async auto=>{if(done)return;if(!auto&&!confirm('Topshirishni tasdiqlaysizmi? Keyin o\'zgartirib bo\'lmaydi.'))return;
-  done=true;clearInterval(tm);clearInterval(sv);aud?.pause();
+  done=true;clearInterval(tm);clearInterval(sv);aud?.pause();try{localStorage.removeItem('cur');localStorage.removeItem('ap_'+aid)}catch{}
   const finalAns=col2();
   try{
    await updateDoc(doc(db,'attempts',aid),{answers:finalAns,status:'submitted',submittedAt:serverTimestamp()});
@@ -483,6 +507,7 @@ A.smp=async id=>{$('#'+id).value=await(await fetch('/samples/'+{lj:'listening',r
 A.t_mk=async()=>{const ms=await col('mocks'),J=(id,l)=>`<h4>${l}</h4><textarea id=${id} rows=6 placeholder="JSON kodni shu yerga qo'ying" style="font-family:monospace"></textarea><input type=file accept=".json,application/json" onchange="A.loadJ(this,'${id}')"> <button class=s onclick="A.smp('${id}')">Namuna</button>`;
  pg(`<div class=card><h3>Yangi mock</h3><div class=grid><input id=mt placeholder="Sarlavha"><input id=mn placeholder="Raqam"><input id=md type=date><input id=mdesc placeholder="Tavsif"></div>
  ${J('lj','🎧 Listening (40 savol) — JSON')}<label>Audio fayl (mp3) — kompyuterdan tanlang<input type=file id=la accept="audio/*"></label>
+ <h4>📄 Audio transcript (ixtiyoriy)</h4><textarea id=ltr rows=5 placeholder="Xohlasangiz transcript matnini qo'ying (test tugagach talaba ko'radi). Bo'sh qoldirsangiz ko'rsatilmaydi"></textarea><input type=file accept=".txt,.md,text/plain" onchange="A.loadJ(this,'ltr')">
  ${J('rj','📖 Reading — JSON')}${J('wj','✍️ Writing — JSON')}<label>Writing Task 1 rasmi<input type=file id=wi accept="image/*"></label>
  <p id=up></p><button onclick="A.saveMock()">Saqlash</button></div>
  <div class=card><table>${ms.docs.map(d=>`<tr><td>${esc(d.data().title)}</td><td>${esc(d.data().date||'')}</td><td><button class=s onclick="A.delMock('${d.id}')">O'chirish</button></td></tr>`).join('')}</table></div>`)};
@@ -497,7 +522,7 @@ A.saveMock=async()=>{const f=id=>$('#'+id).files[0],v=id=>$('#'+id).value,up=$('
   if(!(await fetch(`/media/${aid}?done=1&chunks=${n}&size=${F.size}&type=${encodeURIComponent(F.type||'audio/mpeg')}`,{method:'POST',headers:H})).ok)throw Error('Audio yakunlanmadi');
   const id=(await addDoc(collection(db,'mocks'),{title:v('mt'),number:v('mn'),date:v('md'),desc:v('mdesc'),createdAt:serverTimestamp()})).id,[Ls,Rs,Ws]=SEC.map(s=>id+'_'+s);
   L.sec.mockId=R.sec.mockId=id;L.sec.audio={id:aid,name:F.name,size:F.size};
-  await setDoc(doc(db,'sections',Ls),L.sec);await setDoc(doc(db,'keys',Ls),{map:L.map});await setDoc(doc(db,'sections',Rs),R.sec);await setDoc(doc(db,'keys',Rs),{map:R.map});
+  await setDoc(doc(db,'sections',Ls),L.sec);await setDoc(doc(db,'keys',Ls),{map:L.map,transcript:v('ltr').trim()});await setDoc(doc(db,'sections',Rs),R.sec);await setDoc(doc(db,'keys',Rs),{map:R.map});
   const img=f('wi')?await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f('wi'))}):'';
   await setDoc(doc(db,'sections',Ws),{mockId:id,type:'writing',kind:W.kind||'Academic',t1:W.task1||W.t1||'',t2:W.task2||W.t2||'',img});
   log('Mock yaratildi: '+v('mt'));alert(`Saqlandi: Listening ${L.total} ta, Reading ${R.total} ta savol`);A.t_mk()}catch(e){up.textContent='';alert('Xato: '+e.message)}};
