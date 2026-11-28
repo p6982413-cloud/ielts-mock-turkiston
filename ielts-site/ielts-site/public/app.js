@@ -534,12 +534,20 @@ A.saveMock=async()=>{const f=id=>$('#'+id).files[0],v=id=>$('#'+id).value,up=$('
   const id=(await addDoc(collection(db,'mocks'),{title:v('mt'),number:v('mn'),date:v('md'),desc:v('mdesc'),createdAt:serverTimestamp()})).id,[Ls,Rs,Ws]=SEC.map(s=>id+'_'+s);
   L.sec.mockId=R.sec.mockId=id;L.sec.audio={id:aid,name:F.name,size:F.size};
   await setDoc(doc(db,'sections',Ls),L.sec);await setDoc(doc(db,'keys',Ls),{map:L.map,transcript:v('ltr').trim()});await setDoc(doc(db,'sections',Rs),R.sec);await setDoc(doc(db,'keys',Rs),{map:R.map});
-  const img=f('wi')?await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f('wi'))}):'';
+  const img=f('wi')?await imgData(f('wi')):'';
   await setDoc(doc(db,'sections',Ws),{mockId:id,type:'writing',kind:W.kind||'Academic',t1:W.task1||W.t1||'',t2:W.task2||W.t2||'',img});
+  if(f('wi')){const c=await getDoc(doc(db,'sections',Ws)).catch(()=>null);if(!c?.data()?.img)alert("Diqqat: Writing Task 1 rasmi saqlanmadi. Mocklar ro'yxatida ✏️ Tahrirlash orqali rasmni qayta yuklang.")}
   log('Mock yaratildi: '+v('mt'));alert(`Saqlandi: Listening ${L.total} ta, Reading ${R.total} ta savol`);A.t_mk()}catch(e){up.textContent='';alert('Xato: '+e.message)}};
 A.delMock=async id=>{if(!confirm("O'chirilsinmi?"))return;const ls=(await getDoc(doc(db,'sections',id+'_listening'))).data();if(ls?.audio?.id)fetch('/media/'+ls.audio.id,{method:'DELETE',headers:{authorization:'Bearer '+getToken()}});for(const s of SEC){await deleteDoc(doc(db,'sections',id+'_'+s));await deleteDoc(doc(db,'keys',id+'_'+s))}await deleteDoc(doc(db,'mocks',id));log("Mock o'chirildi");A.t_mk()};
 
 /* ---------- Mockni tahrirlash (xato ketgan bo'lsa tuzatish) ---------- */
+/* Rasmni kichraytirib (max 1400px, JPEG) data-URL qiladi — katta rasm bazaga sig'maslik muammosini oldini oladi */
+const imgData=file=>new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
+ im.onload=()=>{try{let w=im.naturalWidth,h=im.naturalHeight;const m=1400;if(w>m){h=Math.round(h*m/w);w=m}
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);
+  let q=.85,d=c.toDataURL('image/jpeg',q);while(d.length>600000&&q>.4){q-=.1;d=c.toDataURL('image/jpeg',q)}
+  URL.revokeObjectURL(u);ok(d)}catch(e){no(e)}};
+ im.onerror=()=>{URL.revokeObjectURL(u);no(Error("Rasm o'qilmadi (JPG yoki PNG tanlang)"))};im.src=u});
 const upAudio=async(F,up)=>{const aid=crypto.randomUUID(),C=3<<20,n=Math.ceil(F.size/C),H={authorization:'Bearer '+getToken()};
  for(let i=0;i<n;i++){up.textContent=`Audio yuklanmoqda… ${i+1}/${n}`;const r=await fetch(`/media/${aid}?i=${i}`,{method:'POST',headers:H,body:F.slice(i*C,(i+1)*C)});if(!r.ok)throw Error('Audio yuklanmadi ('+r.status+')')}
  if(!(await fetch(`/media/${aid}?done=1&chunks=${n}&size=${F.size}&type=${encodeURIComponent(F.type||'audio/mpeg')}`,{method:'POST',headers:H})).ok)throw Error('Audio yakunlanmadi');
@@ -559,7 +567,7 @@ A.editMock=async id=>{
  <h4>📄 Audio transcript (ixtiyoriy)</h4><textarea id=ltr rows=5 placeholder="Bo'sh qoldirsangiz transcript ko'rsatilmaydi">${esc(KL.transcript||'')}</textarea><input type=file accept=".txt,.md,text/plain" onchange="A.loadJ(this,'ltr')">
  ${J('rj','📖 Reading — JSON',rj,RS_&&!RS_.parts?"Bu mock eski formatda saqlangan — tahrirlash uchun yangi JSON kiriting.":"Passage matni, savollar va javoblarni shu yerda o'zgartiring.")}
  ${J('wj','✍️ Writing — JSON',wj,'task1 va task2 matnini shu yerda o\'zgartiring.')}
- <label>Writing Task 1 rasmini almashtirish (ixtiyoriy)<input type=file id=wi accept="image/*"></label>
+ <h4>🖼 Writing Task 1 rasmi</h4>${/^data:image\//.test(WS?.img||'')?`<img src="${esc(WS.img)}" style="max-width:260px;display:block;margin-bottom:6px">`:'<p class=no>Hozir rasm saqlanmagan — quyidan yuklang.</p>'}<label>Rasmni yuklash / almashtirish (ixtiyoriy)<input type=file id=wi accept="image/*"></label>
  <p id=up></p><button onclick="A.updMock('${id}')">O'zgarishlarni saqlash</button> <button class=s onclick="A.t_mk()">Bekor qilish</button></div>`)};
 A.updMock=async id=>{const f=i=>$('#'+i).files[0],v=i=>$('#'+i).value,up=$('#up');if(!v('mt').trim())return alert('Sarlavha kerak');
  let L=null,R=null,W=null;
@@ -571,8 +579,8 @@ A.updMock=async id=>{const f=i=>$('#'+i).files[0],v=i=>$('#'+i).value,up=$('#up'
   if(L){L.sec.mockId=id;L.sec.audio=au||oldL.audio;await setDoc(doc(db,'sections',id+'_listening'),L.sec);await setDoc(doc(db,'keys',id+'_listening'),{map:L.map,transcript:v('ltr').trim()})}
   else{if(au)await setDoc(doc(db,'sections',id+'_listening'),{...oldL,audio:au});await setDoc(doc(db,'keys',id+'_listening'),{transcript:v('ltr').trim()},{merge:true})}
   if(R){R.sec.mockId=id;await setDoc(doc(db,'sections',id+'_reading'),R.sec);await setDoc(doc(db,'keys',id+'_reading'),{map:R.map})}
-  const img=f('wi')?await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f('wi'))}):null;
-  if(W||img){const p={mockId:id,type:'writing'};if(W){p.kind=W.kind||'Academic';p.t1=W.task1||'';p.t2=W.task2||''}if(img)p.img=img;await setDoc(doc(db,'sections',id+'_writing'),p,{merge:true})}
+  const img=f('wi')?await imgData(f('wi')):null;
+  if(W||img){const p={mockId:id,type:'writing'};if(W){p.kind=W.kind||'Academic';p.t1=W.task1||'';p.t2=W.task2||''}if(img)p.img=img;await setDoc(doc(db,'sections',id+'_writing'),p,{merge:true});if(img){const c=await getDoc(doc(db,'sections',id+'_writing')).catch(()=>null);if(!c?.data()?.img)alert('Diqqat: rasm saqlanmadi. Boshqa (kichikroq) rasm bilan urinib ko\'ring.')}}
   if(au&&oldL.audio?.id)fetch('/media/'+oldL.audio.id,{method:'DELETE',headers:{authorization:'Bearer '+getToken()}}).catch(()=>{});
   log('Mock tahrirlandi: '+v('mt'));alert('Saqlandi'+(L?` · Listening ${L.total} ta`:'')+(R?` · Reading ${R.total} ta savol`:''));A.t_mk()}
  catch(e){up.textContent='';alert('Xato: '+e.message)}};
