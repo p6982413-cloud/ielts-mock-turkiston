@@ -831,6 +831,7 @@ function rtbl(){const full=RS.v=='a',rows=rrows(full?'':RS.mock,full?'':RS.date,
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
    <button onclick="A.approveAll(this)">✅ Hammaga natijalarni tasdiqlash</button>
    <button onclick="A.aiAll()">🤖 Hamma writingni AI bilan tekshirish</button>
+   <button class=s onclick="A.aiRules()">⚙️ AI ko'rsatmalari</button>
    <select id=exGrp style="width:auto;margin:0;padding:7px 10px" title="Eksport uchun guruh">
     <option value="">Barcha guruhlar</option>
     ${grps.map(g=>`<option value="${esc(g)}" ${norm(RS.grp)===norm(g)?'selected':''}>${esc(g)}</option>`).join('')}
@@ -1052,7 +1053,7 @@ A.stu=async(mid,uid,tab)=>{if(RS.v!='s')RS.back=RS.v;RS.v='s';RS.sm=mid;RS.su=ui
   S=ws&&ws.exists()?ws.data():{};RS.S=S;
  const dd=fb&&fb.exists()?null:await getDoc(doc(db,'aidrafts',aid('writing'))).catch(()=>null),draft=!!(dd&&dd.exists()),F=fb&&fb.exists()?fb.data():draft?dd.data():{};
  const wA=at('writing'),wa=wA?.answers||{},
- wp=!wA?"<p class=mut>Bu bo'lim ishlanmagan</p>":`<p class=mut>Holat: ${wA.status=='submitted'?'topshirilgan · '+ts(wA.submittedAt):'jarayonda (hali topshirmagan)'}</p>`+[1,2].map(i=>`<h4>Task ${i} · ${wc(wa['t'+i]||'')} so'z</h4><div class=box><b>Savol</b><div style="white-space:pre-wrap">${esc(S['t'+i])}</div>${i==1&&/^data:image\//.test(S.img||'')?`<img src="${esc(S.img)}" style="max-width:100%;margin-top:8px">`:''}</div><p style="white-space:pre-wrap;border-left:3px solid var(--b);padding-left:12px">${wa['t'+i]?esc(wa['t'+i]):'<i>Yozilmagan</i>'}</p>`).join('')+(wA.status=='submitted'?`<h4>Baholash</h4>${draft?'<p class=no><b>🤖 AI qoralamasi — hali saqlanmagan. Tekshirib, Saqlash tugmasini bosing.</b></p>':''}<p><button class=s onclick="A.aiW('${wA.id}',this)">🤖 AI bilan tekshirish</button> <small class=mut id=aist>AI bahosi taxminiy. Ko'rib chiqing, keyin Saqlash tugmasini bosing.</small></p>${CR.map((x,i)=>`<label>${x}<input class=fc type=number step=.5 min=0 max=9 value="${F.c?.[i]??''}"></label>`).join('')}<textarea id=fcm rows=${draft?16:4} placeholder="Izoh">${esc(F.comment)}</textarea><button onclick="A.saveW('${wA.id}')">Saqlash</button>`:''),
+ wp=!wA?"<p class=mut>Bu bo'lim ishlanmagan</p>":`<p class=mut>Holat: ${wA.status=='submitted'?'topshirilgan · '+ts(wA.submittedAt):'jarayonda (hali topshirmagan)'}</p>`+[1,2].map(i=>`<h4>Task ${i} · ${wc(wa['t'+i]||'')} so'z</h4><div class=box><b>Savol</b><div style="white-space:pre-wrap">${esc(S['t'+i])}</div>${i==1&&/^data:image\//.test(S.img||'')?`<img src="${esc(S.img)}" style="max-width:100%;margin-top:8px">`:''}</div><p style="white-space:pre-wrap;border-left:3px solid var(--b);padding-left:12px">${wa['t'+i]?esc(wa['t'+i]):'<i>Yozilmagan</i>'}</p>`).join('')+(wA.status=='submitted'?`<h4>Baholash</h4>${draft?'<p class=no><b>🤖 AI qoralamasi — hali saqlanmagan. Tekshirib, Saqlash tugmasini bosing.</b></p>':''}<p><button class=s onclick="A.aiW('${wA.id}',this)">🤖 AI bilan tekshirish</button> <button class=s onclick="A.aiRules()">⚙️ AI ko'rsatmalari</button> <small class=mut id=aist>AI bahosi taxminiy. Ko'rib chiqing, keyin Saqlash tugmasini bosing.</small></p>${CR.map((x,i)=>`<label>${x}<input class=fc type=number step=.5 min=0 max=9 value="${F.c?.[i]??''}"></label>`).join('')}<textarea id=fcm rows=${draft?16:4} placeholder="Izoh">${esc(F.comment)}</textarea><button onclick="A.saveW('${wA.id}')">Saqlash</button>`:''),
  rp=t=>{const a=at(t);if(!a)return "<p class=mut>Bu bo'lim ishlanmagan</p>";if(a.status!=='submitted')return '<p class=mut>Hali topshirilmagan (jarayonda)</p>';const g=grade(a);if(!g)return '<p class=no>Javob kaliti topilmadi</p>';const r=RES[a.id];
   return `<p>Jami: ${g.tot} · To'g'ri: <b class=ok>${g.c}</b> · Noto'g'ri: <b class=no>${g.w}</b> · Javobsiz: ${g.b} · Band: <b>${r?.band??g.bd}</b>${r?.band==null?' (avtomatik)':''}</p>
   <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label>Band'ni qo'lda o'zgartirish (ixtiyoriy)<input id=ov_${a.id} type=number step=.5 min=0 max=9 value="${r?.manual?r.band:''}"></label><button onclick="A.saveR('${a.id}')">Natijani saqlash va talabaga ko'rsatish</button><button class=s onclick="this.closest('.pn').classList.toggle('all')">To'g'rilarni ko'rsatish / yashirish</button></div>
@@ -1145,6 +1146,14 @@ A.aiAll=async()=>{
  log(`Ommaviy AI tekshiruvi: ${ok}/${list.length}`);
  if($('#rt'))rtbl();
  alert(`Tayyor qoralama: ${ok}/${list.length}`+(bad.length?'\n\nXatolar:\n'+bad.slice(0,6).join('\n'):'')+"\n\nHar bir talabaning Writing'ini ochib, tekshiring va Saqlash tugmasini bosing. Qolganlarini tugmani qayta bosib davom ettirasiz.")};
+
+/* AI qanday baholashi va feedback berishi: o'qituvchi shu oynada yozadi (faqat admin ko'radi) */
+A.aiRules=async()=>{if($('#airm'))return;
+ let cur='';try{const d=await getDoc(doc(db,'settings','ai'));if(d.exists())cur=d.data().rules||''}catch(e){return alert("Ko'rsatmalar o'qilmadi: "+e.message)}
+ const w=document.createElement('div');w.id='airm';w.style.cssText='position:fixed;inset:0;z-index:9998;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px';
+ w.innerHTML=`<div class=card style="width:min(720px,100%);max-height:90vh;margin:0"><h3>⚙️ AI ko'rsatmalari</h3><p class=mut>AI qanday baholashi va feedback berishini yozing. Barcha keyingi tekshiruvlarga qo'llanadi. Bo'sh qoldirilsa, standart qoidalar ishlaydi. Talabalarning shaxsiy ma'lumotini yozmang.</p><textarea id=airt rows=14 maxlength=8000 placeholder="Masalan:&#10;1) IELTS rasmiy band descriptorlari bo'yicha qat'iy bahola.&#10;2) Har bir mezon uchun nega shu band qo'yilganini yoz.&#10;3) Feedback o'zbek tilida, sodda bo'lsin."></textarea><button id=airs>Saqlash</button> <button class=s id=airc>Bekor qilish</button></div>`;
+ document.body.append(w);$('#airt').value=cur;$('#airc').onclick=()=>w.remove();
+ $('#airs').onclick=async()=>{try{await setDoc(doc(db,'settings','ai'),{rules:$('#airt').value.trim()});w.remove();log("AI ko'rsatmalari yangilandi");alert('Saqlandi')}catch(e){alert('Saqlanmadi: '+e.message)}}};
 
 /* AI tekshiruvi: maydonlarni to'ldiradi, lekin saqlamaydi */
 A.aiW=async(aid,btn)=>{const ans=ATT[aid]?.answers||{},tasks=[1,2].filter(i=>String(ans['t'+i]||'').trim());
