@@ -2,7 +2,7 @@ import {getStore} from '@netlify/blobs';
 import {createHmac,randomBytes,scryptSync,timingSafeEqual,randomUUID} from 'node:crypto';
 const E=process.env,DOM='@ielts-mock.uz',KEY=E.ADMIN_PASSWORD||'',TTL=432e5;
 /* YANGI: groups, group_permissions, history qo'shildi */
-const COLS=['students','mocks','keys','settings','log','permissions','sections','attempts','results','feedback','groups','group_permissions','history'];
+const COLS=['students','mocks','keys','settings','log','permissions','sections','attempts','results','feedback','groups','group_permissions','history','creds'];
 const J=(o,s=200)=>Response.json(o,{status:s}),NO=()=>J({error:'Ruxsat yo\'q'},403);
 const hm=b=>createHmac('sha256',KEY).update(b).digest('hex');
 const sign=p=>{const b=Buffer.from(JSON.stringify(p)).toString('base64');return b+'.'+hm(b)};
@@ -61,9 +61,18 @@ export default async req=>{
    if(d.status=='submitted')d.submittedAt={__ts:Date.now()};else delete d.submittedAt;
    await put(c,id,{...cur,...d});return J({ok:1})}
   return NO()}
+ /* Parollar (creds) faqat admin uchun: yozilganda talabaning kirish paroli ham yangilanadi */
+ if(c=='creds'&&op!='del'){
+  if(op!='set')return J({error:'op'},400);
+  const st=await get('students',id),pw=String(b.d?.pass||'');
+  if(!st?.login||pw.length<6)return J({error:'Parol kamida 6 belgi bo\'lishi kerak'},400);
+  const em=st.login+DOM,u=await s.get('users/'+em,{type:'json'});
+  if(!u||u.uid!==id)return J({error:'Talaba logini topilmadi'},404);
+  const salt=randomBytes(16).toString('hex');
+  await s.setJSON('users/'+em,{uid:id,salt,hash:hash(pw,salt)});await put(c,id,{pass:pw});return J({ok:1})}
  if(op=='add'){const n=randomUUID().slice(0,20);await put(c,n,d);return J({id:n})}
  if(op=='set')await put(c,id,d);
  if(op=='update')await put(c,id,{...cur,...d});
- if(op=='del'){await s.delete(c+'/'+id);if(c=='students'&&cur?.login)await s.delete('users/'+cur.login+DOM)}
+ if(op=='del'){await s.delete(c+'/'+id);if(c=='students'){await s.delete('creds/'+id);if(cur?.login)await s.delete('users/'+cur.login+DOM)}}
  return J({ok:1})};
 export const config={path:'/api'};
