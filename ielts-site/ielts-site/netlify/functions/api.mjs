@@ -2,7 +2,7 @@ import {getStore} from '@netlify/blobs';
 import {createHmac,randomBytes,scryptSync,timingSafeEqual,randomUUID} from 'node:crypto';
 const E=process.env,DOM='@ielts-mock.uz',KEY=E.ADMIN_PASSWORD||'',TTL=432e5;
 /* YANGI: groups, group_permissions, history qo'shildi */
-const COLS=['students','mocks','keys','settings','log','permissions','sections','attempts','results','feedback','groups','group_permissions','history','creds'];
+const COLS=['students','mocks','keys','settings','log','permissions','sections','attempts','results','feedback','groups','group_permissions','history','creds','aidrafts'];
 const J=(o,s=200)=>Response.json(o,{status:s}),NO=()=>J({error:'Ruxsat yo\'q'},403);
 const hm=b=>createHmac('sha256',KEY).update(b).digest('hex');
 const sign=p=>{const b=Buffer.from(JSON.stringify(p)).toString('base64');return b+'.'+hm(b)};
