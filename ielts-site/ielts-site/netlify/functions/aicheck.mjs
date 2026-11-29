@@ -37,12 +37,19 @@ ${essay}
 >>>`}];
  const img=task==1&&String(sec.img||'').match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s);
  if(img)parts.push({inline_data:{mime_type:img[1],data:img[2]}});
- let r,j;
- try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,{method:'POST',
-   headers:{'content-type':'application/json','x-goog-api-key':E.GEMINI_API_KEY},signal:AbortSignal.timeout(27000),
-   body:JSON.stringify({contents:[{parts}],generationConfig:{responseFormat:{text:{mimeType:'APPLICATION_JSON',schema:SCHEMA}}}})});
-  j=await r.json()}
- catch(e){return J({error:'AI vaqtida javob bermadi. Qayta urinib ko\'ring'},504)}
+ /* Asosiy model band bo'lsa (503/500/429), keyingi bepul model sinab ko'riladi. Umumiy vaqt: 27 soniya */
+ let r,j;const end=Date.now()+27000;
+ for(const m of [...new Set([MODEL,'gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite'])]){
+  const left=end-Date.now();if(left<3000)break;
+  try{const x=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',
+    headers:{'content-type':'application/json','x-goog-api-key':E.GEMINI_API_KEY},signal:AbortSignal.timeout(left),
+    body:JSON.stringify({contents:[{parts}],generationConfig:{responseFormat:{text:{mimeType:'APPLICATION_JSON',schema:SCHEMA}}}})});
+   j=await x.json();r=x}
+  catch(e){console.error('Gemini',m,e.message);continue}
+  if(r.ok||![429,500,503].includes(r.status))break;
+  console.error('Gemini',m,r.status)}
+ if(!r)return J({error:'AI vaqtida javob bermadi. Qayta urinib ko\'ring'},504);
+ if(r.status==503)return J({error:'AI serveri hozir band. 2-3 daqiqadan keyin qayta urinib ko\'ring'},503);
  if(!r.ok){console.error('Gemini',r.status,j?.error?.message);
   return J({error:r.status==429?'Bepul limit tugadi. Birozdan keyin yoki ertaga urinib ko\'ring':'AI xatosi ('+r.status+'): '+(j?.error?.message||'').slice(0,200)},502)}
  try{const o=JSON.parse(j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join(''));
