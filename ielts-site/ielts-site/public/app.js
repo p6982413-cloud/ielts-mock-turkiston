@@ -396,7 +396,7 @@ A.cert=async(mid,btn)=>{
  const host=document.createElement('div');host.style.cssText='position:fixed;left:-10000px;top:0;width:720px;background:#fff;pointer-events:none';host.innerHTML=H;document.body.append(host);
  try{await lbj();
   await Promise.all([...host.querySelectorAll('img')].map(i=>i.complete&&i.naturalWidth?0:new Promise(r=>{i.onload=i.onerror=r})));
-  await window.html2pdf().set({margin:[6,6,6,6],filename:fn,image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0,windowWidth:720},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['avoid-all']}}).from(host.firstElementChild).save()}
+  await window.html2pdf().set({margin:[6,6,6,6],filename:fn,image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['avoid-all']}}).from(host.firstElementChild).save()}
  catch(e){host.remove();const w=document.createElement('div');w.id='rep';w.className='rp';w.innerHTML=H;document.body.append(w);
   alert("PDF yaratib bo'lmadi ("+(e?.message||'internet xatosi')+"). Chop etish oynasi ochiladi — u yerda 'PDF sifatida saqlash' ni tanlang.");
   const t1=document.title;document.title=fn.replace(/\.pdf$/,'');const fin=()=>{w.remove();document.title=t1;removeEventListener('afterprint',fin)};addEventListener('afterprint',fin);setTimeout(()=>window.print(),100)}
