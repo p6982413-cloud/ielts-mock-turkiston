@@ -799,6 +799,7 @@ async function rload(){
  const [a,s,ms,r]=await Promise.all([col('attempts'),col('students'),col('mocks'),col('results')]);
  RD={N:{},G:{},M:{},A:[]};s.forEach(d=>{RD.N[d.id]=d.data().name;RD.G[d.id]=d.data().group||''});ms.forEach(d=>RD.M[d.id]=d.data());
  RES={};r.forEach(d=>RES[d.id]=d.data());
+ const dr=await col('aidrafts').catch(()=>({docs:[]}));AIDR={};dr.docs.forEach(d=>AIDR[d.id]=true);
  ATT={};a.forEach(d=>{ATT[d.id]={id:d.id,...d.data()}});RD.A=Object.values(ATT);
  RK=await col('keys').then(k=>{const o={};k.forEach(d=>o[d.id]=d.data().map||{});return o}).catch(async()=>{const o={};for(const m of ms.docs)for(const t of ['listening','reading']){const d=await getDoc(doc(db,'keys',m.id+'_'+t)).catch(()=>null);if(d&&d.exists())o[d.id]=d.data().map||{}}return o})}
 const grade=at=>{const k=RK[at.sectionId];if(!k)return null;const a=at.answers||{},nums=Object.keys(k).map(Number).sort((x,y)=>x-y);let c=0,w=0,b=0;
@@ -829,6 +830,7 @@ function rtbl(){const full=RS.v=='a',rows=rrows(full?'':RS.mock,full?'':RS.date,
   <b>${rows.length} ta talaba</b>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
    <button onclick="A.approveAll(this)">✅ Hammaga natijalarni tasdiqlash</button>
+   <button onclick="A.aiAll()">🤖 Hamma writingni AI bilan tekshirish</button>
    <select id=exGrp style="width:auto;margin:0;padding:7px 10px" title="Eksport uchun guruh">
     <option value="">Barcha guruhlar</option>
     ${grps.map(g=>`<option value="${esc(g)}" ${norm(RS.grp)===norm(g)?'selected':''}>${esc(g)}</option>`).join('')}
@@ -844,7 +846,7 @@ function rtbl(){const full=RS.v=='a',rows=rrows(full?'':RS.mock,full?'':RS.date,
    <button class=s onclick="A.bulkRetake()">🔁 Qayta ruxsat (tanlangan bo'lim)</button>
   </div>
  </div>`+
- (rows.length?`<table><tr><th>Talaba</th><th>Guruh</th>${full?'<th>Mock</th>':''}<th>Sana</th><th>🎧 Listening</th><th>📖 Reading</th><th>✍️ Writing</th><th>Umumiy</th></tr>${rows.map(g=>`<tr><td><a class=lk onclick="A.stu('${g.mockId}','${g.uid}')">${esc(RD.N[g.uid]||'—')}</a></td><td>${esc(RD.G[g.uid]||'')}</td>${full?`<td>${esc(RD.M[g.mockId]?.title||'—')}</td>`:''}<td>${fd(g.d)}</td>${SEC.map(t=>`<td>${cell2(g.S[t])}</td>`).join('')}<td><b>${ovl(g)??'—'}</b></td></tr>`).join('')}</table>`:'<p class=mut>Bu yerda hali hech kim ishlamagan</p>')+
+ (rows.length?`<table><tr><th>Talaba</th><th>Guruh</th>${full?'<th>Mock</th>':''}<th>Sana</th><th>🎧 Listening</th><th>📖 Reading</th><th>✍️ Writing</th><th>Umumiy</th></tr>${rows.map(g=>`<tr><td><a class=lk onclick="A.stu('${g.mockId}','${g.uid}')">${esc(RD.N[g.uid]||'—')}</a>${AIDR[g.uid+'_'+g.mockId+'_writing']?' <small title="AI qoralamasi, hali tasdiqlanmagan">🤖 tekshirish kutilmoqda</small>':''}</td><td>${esc(RD.G[g.uid]||'')}</td>${full?`<td>${esc(RD.M[g.mockId]?.title||'—')}</td>`:''}<td>${fd(g.d)}</td>${SEC.map(t=>`<td>${cell2(g.S[t])}</td>`).join('')}<td><b>${ovl(g)??'—'}</b></td></tr>`).join('')}</table>`:'<p class=mut>Bu yerda hali hech kim ishlamagan</p>')+
  `<p class=mut><small>* — avtomatik hisoblangan band, talabaga hali ko'rsatilmagan ("✅ Hammaga natijalarni tasdiqlash" tugmasini bossangiz, jadvaldagi barcha talabalarning Listening va Reading natijalari hamda 1–40 savollar tahlili birdaniga tasdiqlanadi).</small></p>`}
 
 /* ---- Hammaga bir tugma bilan tasdiq berish (Listening + Reading, 1–40 to'liq tafsilotlar bilan) ---- */
@@ -1047,9 +1049,10 @@ A.bulkZip=async btn=>{
 A.stu=async(mid,uid,tab)=>{if(RS.v!='s')RS.back=RS.v;RS.v='s';RS.sm=mid;RS.su=uid;if(tab)RS.tab=tab;
  const aid=t=>uid+'_'+mid+'_'+t,at=t=>ATT[aid(t)],M=RD.M[mid]||{},
   [ws,fb]=await Promise.all([getDoc(doc(db,'sections',mid+'_writing')).catch(()=>null),getDoc(doc(db,'feedback',aid('writing'))).catch(()=>null)]),
-  S=ws&&ws.exists()?ws.data():{},F=fb&&fb.exists()?fb.data():{};RS.S=S;
+  S=ws&&ws.exists()?ws.data():{};RS.S=S;
+ const dd=fb&&fb.exists()?null:await getDoc(doc(db,'aidrafts',aid('writing'))).catch(()=>null),draft=!!(dd&&dd.exists()),F=fb&&fb.exists()?fb.data():draft?dd.data():{};
  const wA=at('writing'),wa=wA?.answers||{},
- wp=!wA?"<p class=mut>Bu bo'lim ishlanmagan</p>":`<p class=mut>Holat: ${wA.status=='submitted'?'topshirilgan · '+ts(wA.submittedAt):'jarayonda (hali topshirmagan)'}</p>`+[1,2].map(i=>`<h4>Task ${i} · ${wc(wa['t'+i]||'')} so'z</h4><div class=box><b>Savol</b><div style="white-space:pre-wrap">${esc(S['t'+i])}</div>${i==1&&/^data:image\//.test(S.img||'')?`<img src="${esc(S.img)}" style="max-width:100%;margin-top:8px">`:''}</div><p style="white-space:pre-wrap;border-left:3px solid var(--b);padding-left:12px">${wa['t'+i]?esc(wa['t'+i]):'<i>Yozilmagan</i>'}</p>`).join('')+(wA.status=='submitted'?`<h4>Baholash</h4><p><button class=s onclick="A.aiW('${wA.id}',this)">🤖 AI bilan tekshirish</button> <small class=mut id=aist>AI bahosi taxminiy. Ko'rib chiqing, keyin Saqlash tugmasini bosing.</small></p>${CR.map((x,i)=>`<label>${x}<input class=fc type=number step=.5 min=0 max=9 value="${F.c?.[i]??''}"></label>`).join('')}<textarea id=fcm rows=4 placeholder="Izoh">${esc(F.comment)}</textarea><button onclick="A.saveW('${wA.id}')">Saqlash</button>`:''),
+ wp=!wA?"<p class=mut>Bu bo'lim ishlanmagan</p>":`<p class=mut>Holat: ${wA.status=='submitted'?'topshirilgan · '+ts(wA.submittedAt):'jarayonda (hali topshirmagan)'}</p>`+[1,2].map(i=>`<h4>Task ${i} · ${wc(wa['t'+i]||'')} so'z</h4><div class=box><b>Savol</b><div style="white-space:pre-wrap">${esc(S['t'+i])}</div>${i==1&&/^data:image\//.test(S.img||'')?`<img src="${esc(S.img)}" style="max-width:100%;margin-top:8px">`:''}</div><p style="white-space:pre-wrap;border-left:3px solid var(--b);padding-left:12px">${wa['t'+i]?esc(wa['t'+i]):'<i>Yozilmagan</i>'}</p>`).join('')+(wA.status=='submitted'?`<h4>Baholash</h4>${draft?'<p class=no><b>🤖 AI qoralamasi — hali saqlanmagan. Tekshirib, Saqlash tugmasini bosing.</b></p>':''}<p><button class=s onclick="A.aiW('${wA.id}',this)">🤖 AI bilan tekshirish</button> <small class=mut id=aist>AI bahosi taxminiy. Ko'rib chiqing, keyin Saqlash tugmasini bosing.</small></p>${CR.map((x,i)=>`<label>${x}<input class=fc type=number step=.5 min=0 max=9 value="${F.c?.[i]??''}"></label>`).join('')}<textarea id=fcm rows=${draft?16:4} placeholder="Izoh">${esc(F.comment)}</textarea><button onclick="A.saveW('${wA.id}')">Saqlash</button>`:''),
  rp=t=>{const a=at(t);if(!a)return "<p class=mut>Bu bo'lim ishlanmagan</p>";if(a.status!=='submitted')return '<p class=mut>Hali topshirilmagan (jarayonda)</p>';const g=grade(a);if(!g)return '<p class=no>Javob kaliti topilmadi</p>';const r=RES[a.id];
   return `<p>Jami: ${g.tot} · To'g'ri: <b class=ok>${g.c}</b> · Noto'g'ri: <b class=no>${g.w}</b> · Javobsiz: ${g.b} · Band: <b>${r?.band??g.bd}</b>${r?.band==null?' (avtomatik)':''}</p>
   <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label>Band'ni qo'lda o'zgartirish (ixtiyoriy)<input id=ov_${a.id} type=number step=.5 min=0 max=9 value="${r?.manual?r.band:''}"></label><button onclick="A.saveR('${a.id}')">Natijani saqlash va talabaga ko'rsatish</button><button class=s onclick="this.closest('.pn').classList.toggle('all')">To'g'rilarni ko'rsatish / yashirish</button></div>
@@ -1067,6 +1070,7 @@ A.retake1=async aid=>{
  const fb=at.type=='writing'?await getDoc(doc(db,'feedback',aid)).catch(()=>null):null;
  await addDoc(collection(db,'history'),{uid:at.uid,sectionId:at.sectionId,mockId:at.mockId,type:at.type,status:at.status,answers:at.answers||{},startedMs:at.startedAt?.toMillis?.()||null,submittedMs:at.submittedAt?.toMillis?.()||null,result:RES[aid]||null,feedback:fb?.exists()?fb.data():null,archivedAt:serverTimestamp()});
  await deleteDoc(doc(db,'attempts',aid));
+ await deleteDoc(doc(db,'aidrafts',aid)).catch(()=>{});
  await deleteDoc(doc(db,'results',aid)).catch(()=>{});
  if(fb?.exists())await deleteDoc(doc(db,'feedback',aid)).catch(()=>{});
  await setDoc(doc(db,'permissions',at.uid+'_'+at.sectionId),{uid:at.uid,sectionId:at.sectionId,mockId:at.mockId,granted:true},{merge:true});
@@ -1102,6 +1106,46 @@ A.hist=async(mid,uid)=>{const el=$('#hx');if(!el)return;
 A.saveR=async aid=>{const at=ATT[aid],g=grade(at),ov=$('#ov_'+aid).value;if(!g)return alert('Javob kaliti topilmadi');
  const o={uid:at.uid,sectionId:at.sectionId,mockId:at.mockId,type:at.type,correct:g.c,wrong:g.w,blank:g.b,total:g.tot,raw:g.c,band:ov!==''?+ov:g.bd,manual:ov!=='',details:g.rows,t:serverTimestamp()};
  await setDoc(doc(db,'results',aid),o);RES[aid]=o;log('Natija saqlandi: '+aid);alert("Saqlandi — natija va barcha 1–40 savollar talabaga ko'rinadi");A.stu(RS.sm,RS.su)};
+/* Ikki task natijasini birlashtirish: Task 2 ikki barobar vaznga ega */
+const aiMerge=res=>{const sum=res.reduce((a,x)=>a+x.task,0);
+ return{c:[0,1,2,3].map(k=>Math.round(res.reduce((a,x)=>a+x.c[k]*x.task,0)/sum*2)/2),
+  comment:res.map(x=>`TASK ${x.task}\n`+(x.errors.length?'Xatolar:\n'+x.errors.map((e,n)=>`${n+1}) ${e.original} → ${e.correction}\n   ${e.explanation}`).join('\n'):'Jiddiy xato topilmadi.')+'\nMaslahat: '+x.advice).join('\n\n')}};
+
+/* ---------- Ommaviy AI tekshiruvi: navbat bilan, natija faqat admin ko'radigan qoralama bo'lib saqlanadi ---------- */
+let AIRUN=false,AISTOP=false,AIDR={};
+const aiWait=async sec=>{for(let i=0;i<sec&&!AISTOP;i++)await new Promise(r=>setTimeout(r,1000))};
+const aiTask=async(aid,task)=>{let err;
+ for(const delay of[0,20,45]){await aiWait(delay);if(AISTOP)throw Error("To'xtatildi");
+  try{const r=await fetch('/aicheck',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tok:getToken(),aid,task})}),j=await r.json().catch(()=>({}));
+   if(r.ok&&j.c)return{task,...j};
+   err=Error(j.error||'Server xatosi ('+r.status+')');if([400,403,404,500].includes(r.status))break}
+  catch(e){err=e}}
+ throw err};
+A.aiAll=async()=>{
+ if(AIRUN)return alert('AI tekshiruvi allaqachon ketyapti');
+ const grp=$('#exGrp')?.value||'';
+ const fbs=await col('feedback').catch(e=>null),drs=await col('aidrafts').catch(e=>null);
+ if(!fbs||!drs)return alert("Ma'lumot o'qilmadi. api.mjs yangilanganini tekshiring");
+ const done=new Set([...fbs.docs,...drs.docs].map(d=>d.id));
+ const list=RS.cur.filter(g=>!grp||norm(RD.G[g.uid]||'')===norm(grp)).map(g=>ATT[g.uid+'_'+g.mockId+'_writing'])
+  .filter(a=>a&&a.status==='submitted'&&!done.has(a.id)&&[1,2].some(i=>String(a.answers?.['t'+i]||'').trim()));
+ if(!list.length)return alert("Tekshirilmagan writing topilmadi (baholangan yoki AI qoralamasi borlar o'tkazib yuboriladi)");
+ if(!confirm(`${list.length} ta writing navbat bilan AI'ga yuboriladi. Tugaguncha sahifani yopmang va yangilamang. Davom etasizmi?`))return;
+ AIRUN=true;AISTOP=false;let ok=0,bad=[],row=0;
+ const box=document.createElement('div');box.style.cssText='position:fixed;right:16px;bottom:16px;z-index:9999;background:#111827;color:#fff;padding:14px 18px;border-radius:12px;max-width:340px;font-size:14px';
+ const txt=document.createElement('div'),stop=document.createElement('button');stop.textContent="To'xtatish";stop.onclick=()=>{AISTOP=true;stop.disabled=true};box.append(txt,stop);document.body.append(box);
+ const guard=e=>{e.preventDefault();e.returnValue=''};addEventListener('beforeunload',guard);
+ try{for(let n=0;n<list.length&&!AISTOP;n++){const a=list[n],nm=RD.N[a.uid]||a.uid;
+   txt.textContent=`🤖 AI tekshirmoqda: ${n+1}/${list.length} · ${nm} (tayyor: ${ok}, xato: ${bad.length})`;
+   try{const res=[];for(const i of[1,2])if(String(a.answers?.['t'+i]||'').trim()){res.push(await aiTask(a.id,i));await aiWait(6)}
+    const o=aiMerge(res);if(res.length<2)o.comment=`(Faqat Task ${res[0].task} yozilgan)\n`+o.comment;
+    await setDoc(doc(db,'aidrafts',a.id),{uid:a.uid,c:o.c,comment:o.comment});AIDR[a.id]=true;ok++;row=0}
+   catch(e){if(AISTOP)break;bad.push(nm+': '+e.message);if(++row>=3){AISTOP=true;bad.push("Ketma-ket 3 ta xato: tekshiruv to'xtatildi")}}}}
+ finally{AIRUN=false;removeEventListener('beforeunload',guard);box.remove()}
+ log(`Ommaviy AI tekshiruvi: ${ok}/${list.length}`);
+ if($('#rt'))rtbl();
+ alert(`Tayyor qoralama: ${ok}/${list.length}`+(bad.length?'\n\nXatolar:\n'+bad.slice(0,6).join('\n'):'')+"\n\nHar bir talabaning Writing'ini ochib, tekshiring va Saqlash tugmasini bosing. Qolganlarini tugmani qayta bosib davom ettirasiz.")};
+
 /* AI tekshiruvi: maydonlarni to'ldiradi, lekin saqlamaydi */
 A.aiW=async(aid,btn)=>{const ans=ATT[aid]?.answers||{},tasks=[1,2].filter(i=>String(ans['t'+i]||'').trim());
  if(!tasks.length)return alert('Yozilgan matn yo\'q');
@@ -1110,16 +1154,14 @@ A.aiW=async(aid,btn)=>{const ans=ATT[aid]?.answers||{},tasks=[1,2].filter(i=>Str
  const t0=btn.textContent;btn.disabled=true;btn.textContent='AI tekshirmoqda… (1 daqiqagacha)';
  try{const res=await Promise.all(tasks.map(async task=>{const r=await fetch('/aicheck',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tok:getToken(),aid,task})}),j=await r.json().catch(()=>({}));
    if(!r.ok||!j.c)throw Error(j.error||'Server xatosi ('+r.status+')');return{task,...j}}));
-  /* Task 2 ikki barobar vaznga ega */
-  const W=res.map(x=>x.task),sum=W.reduce((a,b)=>a+b,0);
-  fc.forEach((el,k)=>el.value=Math.round(res.reduce((a,x)=>a+x.c[k]*x.task,0)/sum*2)/2);
-  box.value=res.map(x=>`TASK ${x.task}\n`+(x.errors.length?'Xatolar:\n'+x.errors.map((e,n)=>`${n+1}) ${e.original} → ${e.correction}\n   ${e.explanation}`).join('\n'):'Jiddiy xato topilmadi.')+'\nMaslahat: '+x.advice).join('\n\n');
+  const o=aiMerge(res);fc.forEach((el,k)=>el.value=o.c[k]);box.value=o.comment;
   box.rows=16;
   $('#aist').textContent=(tasks.length<2?'Diqqat: faqat Task '+tasks[0]+' yozilgan, band shu bo\'yicha hisoblandi. ':'')+'AI taklifi tayyor. Tekshiring, kerak bo\'lsa o\'zgartiring va Saqlash tugmasini bosing.'}
  catch(e){alert('AI tekshiruvi bajarilmadi: '+e.message)}
  finally{btn.disabled=false;btn.textContent=t0}};
 A.saveW=async aid=>{const at=ATT[aid],c=[...document.querySelectorAll('.fc')].map(x=>x.value===''?null:+x.value),v=c.filter(x=>x!=null),avg=v.length==4?Math.round(v.reduce((x,y)=>x+y,0)/4*2)/2:null;
  await setDoc(doc(db,'feedback',aid),{uid:at.uid,c,comment:$('#fcm').value});
+ await deleteDoc(doc(db,'aidrafts',aid)).catch(()=>{});delete AIDR[aid];
  if(avg!=null){const o={uid:at.uid,sectionId:at.sectionId,mockId:at.mockId,type:'writing',band:avg,manual:true};await setDoc(doc(db,'results',aid),o);RES[aid]=o}
  log('Writing baholandi: '+aid);alert('Saqlandi'+(avg!=null?' · Writing band: '+avg:" · (band hisoblanishi uchun 4 ta mezonni ham to'ldiring)"));A.stu(RS.sm,RS.su)};
 
