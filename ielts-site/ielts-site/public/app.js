@@ -321,17 +321,25 @@ A.photo=async inp=>{const f=inp.files[0];inp.value='';if(!f)return;
   await updateDoc(doc(db,'students',auth.currentUser.uid),{photo:url});me.photo=url;student('',window.stab)}
  catch(e){alert('Rasm saqlanmadi: '+(e?.message||e))}};
 
-/* Stamp: Turkiston LC logotipi markazda, atrofida doira yozuvlar */
-const certStamp=()=>`<div style="position:relative;width:150px;height:150px;transform:rotate(-8deg)">
- <svg width="150" height="150" viewBox="0 0 150 150" xmlns="http://www.w3.org/2000/svg" style="position:absolute;left:0;top:0">
-  <defs><path id="stT" d="M 17,75 A 58,58 0 0,1 133,75"/><path id="stB" d="M 9,75 A 66,66 0 0,0 141,75"/></defs>
-  <circle cx="75" cy="75" r="72" fill="none" stroke="#9b1c9b" stroke-width="3"/>
-  <circle cx="75" cy="75" r="51" fill="none" stroke="#9b1c9b" stroke-width="1.5"/>
-  <text font-family="Arial" font-size="11" font-weight="700" fill="#9b1c9b" letter-spacing="2"><textPath href="#stT" startOffset="50%" text-anchor="middle">TURKISTON LC</textPath></text>
-  <text font-family="Arial" font-size="10" font-weight="700" fill="#9b1c9b" letter-spacing="2"><textPath href="#stB" startOffset="50%" text-anchor="middle">MOCK TEST · VALIDATED</textPath></text>
- </svg>
- <img src="${LOGO}" alt="" style="position:absolute;left:30px;top:30px;width:90px;height:90px;border-radius:50%;opacity:.9">
-</div>`;
+/* Rasmni (logo, foto, muhr) Word uchun PNG baytlariga aylantirish */
+const loadImg=src=>new Promise(ok=>{if(!src)return ok(null);const i=new Image();i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src});
+const cvBytes=c=>new Promise((ok,no)=>c.toBlob(b=>b?b.arrayBuffer().then(a=>ok(new Uint8Array(a))):no(Error('rasm tayyorlanmadi')),'image/png'));
+const imgPng=async(src,W,H,round)=>{const im=await loadImg(src);if(!im)return null;
+ try{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  if(round){x.beginPath();x.arc(W/2,H/2,W/2,0,7);x.clip()}
+  x.drawImage(im,0,0,W,H);return await cvBytes(c)}catch(_){return null}};
+/* Muhr: doira, aylana yozuvlar va markazda logo (canvas'da chiziladi) */
+const stampPng=async()=>{const c=document.createElement('canvas');c.width=c.height=450;const x=c.getContext('2d');
+ x.scale(3,3);x.translate(75,75);x.rotate(-8*Math.PI/180);x.strokeStyle=x.fillStyle='#9b1c9b';
+ [[72,3],[51,1.5]].forEach(([r,w])=>{x.lineWidth=w;x.beginPath();x.arc(0,0,r,0,2*Math.PI);x.stroke()});
+ x.textAlign='center';x.textBaseline='middle';
+ const arc=(s,r,f,top)=>{x.font='bold '+f+'px Arial';const ws=[...s].map(ch=>x.measureText(ch).width+1.5),tot=ws.reduce((a,b)=>a+b,0);
+  let a=-tot/2/r;[...s].forEach((ch,i)=>{const m=a+ws[i]/2/r;x.save();x.rotate(top?m:-m);x.fillText(ch,0,top?-r:r);x.restore();a+=ws[i]/r})};
+ arc('TURKISTON LC',61.5,11,true);arc('MOCK TEST · VALIDATED',61.5,9,false);
+ const lg=await loadImg(LOGO);
+ if(lg){x.save();x.beginPath();x.arc(0,0,45,0,2*Math.PI);x.clip();x.globalAlpha=.9;x.drawImage(lg,-45,-45,90,90);x.restore()}
+ try{return await cvBytes(c)}catch(_){return null}};
+const loadDocx=()=>window.docx?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js';s.onload=ok;s.onerror=()=>{s.remove();no(Error('Word kutubxonasi yuklanmadi, internetni tekshiring'))};document.head.append(s)});
 
 A.cert=async(mid,btn)=>{
  const M=ST_CACHE.M[mid]||{},R=ST_CACHE.R,T=ST_CACHE.T,bs=certBands(mid,R),ov=certOverall(bs);
@@ -340,67 +348,71 @@ A.cert=async(mid,btn)=>{
   d=new Date(Math.max(0,...ms)||Date.now()),dt=pad2(d.getDate())+'/'+MON[d.getMonth()]+'/'+d.getFullYear(),
   n0=new Date(),issue=pad2(n0.getDate())+'/'+MON[n0.getMonth()]+'/'+n0.getFullYear(),nm=me.name||'Talaba',
   f1=n=>n==null?'—':Number(n).toFixed(1),
-  parts=nm.trim().split(/\s+/),fam=parts[0]||'',fst=parts.slice(1).join(' '),
-  wb='border:1px solid #666;background:#fff;padding:7px 10px;font-size:13px;line-height:18px;min-height:34px;box-sizing:border-box',
-  gb='border:1px solid #666;background:#dcdcdc;padding:7px 10px;font-size:13px;line-height:18px;min-height:34px;box-sizing:border-box',
-  row=(l,v,g,w)=>`<div style="display:flex;align-items:center;margin-top:8px"><div style="width:128px;font-size:13px;line-height:1.2">${l}</div><div style="${g?gb:wb};${w?'width:'+w:'flex:1'}">${v}</div></div>`,
-  hr='<div style="border-top:2px solid #ccc;margin:12px 0 0"></div>';
- const H=`<div style="width:720px;box-sizing:border-box;padding:20px 28px 16px;background:#fff;color:#111;font:13px/1.35 Arial,sans-serif">
-  <div style="display:flex;justify-content:space-between;align-items:center">
-   <div style="display:flex;align-items:center;gap:12px"><img src="${LOGO}" style="width:64px;height:64px;border-radius:50%" alt=""><div style="font-size:34px;font-weight:900;letter-spacing:1px;color:#111;line-height:1">TURKISTON LC</div></div>
-   <div style="text-align:right;font-size:11px;font-weight:700;color:#444;line-height:1.3">MOCK TEST<br>REPORT</div>
-  </div>
-  <div style="display:flex;gap:18px;align-items:center;margin-top:12px"><div style="font-size:19px;font-weight:800;width:200px">Test Report Form</div><div style="flex:1;${wb};text-align:center;font-size:15px">IELTS Academic — Mock</div></div>
-  <div style="display:flex;gap:12px;margin-top:6px"><div style="font-weight:800;font-size:12px">NOTE</div><div style="font-size:10px;color:#444;font-style:italic;line-height:1.4">This report is issued by Turkiston LC for a practice (mock) test. It is not an official IELTS Test Report Form and cannot be used for any official purpose.</div></div>
-  <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
-   <div style="font-size:13px">Centre Number</div><div style="${wb};width:104px">TLC</div>
-   <div style="font-size:13px;margin-left:auto">Test Date</div><div style="${wb};width:118px">${dt}</div>
-   <div style="font-size:13px;margin-left:auto">Candidate Number</div><div style="${wb};width:104px">${hnum(auth.currentUser.uid+mid)}</div>
-  </div>
-  ${hr}
-  <div style="font-size:15px;font-weight:800;margin-top:8px">Candidate Details</div>
-  <div style="display:flex;gap:16px;align-items:flex-start">
-   <div style="flex:1">${row('Family Name',esc(fam).toUpperCase(),1)}${row('First Name(s)',esc(fst).toUpperCase(),1)}${row('Candidate ID',esc(me.login||'').toUpperCase(),1,'60%')}</div>
-   <div style="width:120px;height:160px;margin-top:4px;border:1px solid #bbb;background:#f4f4f4;overflow:hidden">${me.photo?`<img src="${esc(me.photo)}" style="width:120px;height:160px;object-fit:cover;display:block" alt="">`:''}</div>
-  </div>
-  ${hr}
-  <div style="display:flex;align-items:center;gap:10px;margin-top:10px">
-   <div style="font-size:13px;width:128px">Date of Birth</div><div style="${wb};width:140px">${esc(me.dob||'')}</div>
-   <div style="font-size:13px;margin-left:12px">Sex</div><div style="${wb};width:40px;text-align:center">${esc(me.sex||'')}</div>
-   <div style="font-size:13px;margin-left:12px">Scheme Code</div><div style="${wb};flex:1">Mock Candidate</div>
-  </div>
-  ${row('Country or Region of Origin',esc(me.region||''),0)}${row('Country of Nationality',esc(me.country||''),0)}${row('First Language',esc(me.lang||''),0)}
-  ${hr}
-  <div style="font-size:15px;font-weight:800;margin-top:8px">Test Results</div>
-  <div style="display:flex;gap:8px;margin-top:8px;align-items:center;justify-content:space-between">
-   ${[['Listening',f1(bs[0])],['Reading',f1(bs[1])],['Writing',f1(bs[2])],['Speaking','—'],['Overall<br>Band<br>Score',f1(ov)],['CEFR<br>Level',cefr(ov)]].map(x=>`<div style="display:flex;align-items:center;gap:6px"><div style="font-size:12.5px;font-weight:700;line-height:1.2">${x[0]}</div><div style="border:1px solid #666;background:#dcdcdc;min-width:44px;padding:9px 6px;text-align:center;font-size:13px;box-sizing:border-box">${x[1]}</div></div>`).join('')}
-  </div>
-  ${hr}
-  <div style="font-size:13px;font-weight:800;margin-top:8px">Administrator Comments</div>
-  <div style="display:flex;gap:14px;margin-top:6px;align-items:stretch">
-   <div style="flex:1.5;${wb};height:128px;font-size:12px;color:#333;padding:8px">Mock: ${esc(M.title||'—')}<br>Group: ${esc(me.group||'—')}<br>Sections: ${SEC.filter((t,i)=>bs[i]!=null).join(', ')}</div>
-   <div style="flex:1;${wb};height:128px;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;font-size:13px;line-height:1.5;padding:8px">Mock result issued by Turkiston LC.<br>Not valid for official use.</div>
-   <div style="flex:1;${wb};height:128px;padding:4px 0;text-align:center;overflow:hidden"><div style="font-weight:800;font-size:13px;line-height:16px">Validation Stamp</div><div style="display:flex;justify-content:center;margin-top:-6px"><div style="width:112px;height:112px;position:relative"><div style="position:absolute;left:0;top:0;transform:scale(.75);transform-origin:top left">${certStamp()}</div></div></div></div>
-  </div>
-  <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px">
-   <div style="font-size:13px">Issue Date</div><div style="${wb};width:118px">${issue}</div>
-   <div style="font-size:13px;line-height:1.2;margin-left:14px">Test Report<br>Form Number</div><div style="${wb};width:178px">TLC/${d.getFullYear()}/${hnum(mid+auth.currentUser.uid)}</div>
-  </div>
-  <div style="margin-top:12px;border-top:1px solid #aaa;padding-top:8px;text-align:center;font-size:10.5px;color:#444">Turkiston LC — mock test report. This document is not an official IELTS result.</div>
- </div>`;
+  parts=nm.trim().split(/\s+/),fam=parts[0]||'',fst=parts.slice(1).join(' ');
+ const fn=('Sertifikat - '+nm+' - '+(M.title||'mock')).replace(/[\\/:*?"<>|]+/g,' ').trim()+'.docx',
+  t0=btn?.textContent;if(btn){btn.disabled=true;btn.textContent='Word tayyorlanmoqda…'}
+ try{
+  await loadDocx();
+  const [logo,photo,stamp]=await Promise.all([imgPng(LOGO,240,240,true),imgPng(me.photo,360,480),stampPng()]);
+  const {Document,Packer,Paragraph,TextRun,ImageRun,Table,TableRow,TableCell,WidthType,BorderStyle,ShadingType,AlignmentType,VerticalAlign,TableLayoutType}=window.docx;
+  const FULL=10772,
+   NO={style:BorderStyle.NONE,size:0,color:'FFFFFF'},LN={style:BorderStyle.SINGLE,size:6,color:'666666'},
+   noB={top:NO,bottom:NO,left:NO,right:NO},boxB={top:LN,bottom:LN,left:LN,right:LN},
+   run=(t,o={})=>new TextRun({text:String(t),size:o.size||19,bold:o.bold,italics:o.italics,color:o.color||'111111'}),
+   /* matnda \n bo'lsa alohida qatorlarga bo'linadi */
+   P=(t,o={})=>String(t).split('\n').map(s=>new Paragraph({alignment:o.align,children:[run(s,o)]})),
+   pic=(data,w,h,align)=>new Paragraph({alignment:align,children:data?[new ImageRun({data,transformation:{width:w,height:h}})]:[]}),
+   cell=(w,children,o={})=>new TableCell({width:{size:w,type:WidthType.DXA},borders:o.box?boxB:noB,
+     shading:o.gray?{fill:'DCDCDC',type:ShadingType.CLEAR,color:'auto'}:undefined,verticalAlign:o.top?VerticalAlign.TOP:VerticalAlign.CENTER,
+     margins:{top:50,bottom:50,left:80,right:80},children}),
+   txt=(w,t,o={})=>cell(w,P(t,o),o),
+   table=(widths,rows,h)=>new Table({layout:TableLayoutType.FIXED,columnWidths:widths,width:{size:widths.reduce((a,b)=>a+b,0),type:WidthType.DXA},
+     borders:{...noB,insideHorizontal:NO,insideVertical:NO},rows:rows.map(cells=>new TableRow({cantSplit:true,height:h?{value:h,rule:'atLeast'}:undefined,children:cells}))}),
+   gap=(s=100)=>new Paragraph({spacing:{before:0,after:0,line:s,lineRule:'exact'},children:[]}),
+   hr=()=>new Paragraph({spacing:{before:60,after:80},border:{bottom:{style:BorderStyle.SINGLE,size:12,color:'CCCCCC',space:1}},children:[]}),
+   head=t=>new Paragraph({spacing:{after:60},children:[run(t,{size:22,bold:true})]}),
+   C=AlignmentType.CENTER,RT=AlignmentType.RIGHT;
 
- const fn=('Sertifikat - '+nm+' - '+(M.title||'mock')).replace(/[\\/:*?"<>|]+/g,' ').trim()+'.pdf',
-  lbj=()=>window.html2pdf?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';s.onload=ok;s.onerror=no;document.head.append(s)}),
-  t0=btn?.textContent;if(btn){btn.disabled=true;btn.textContent='Tayyorlanmoqda…'}
- /* Sertifikat sahifaga ko'rinmas holda joylanadi: o'lchamlar va rasmlar to'g'ri hisoblanishi uchun */
- const host=document.createElement('div');host.style.cssText='position:fixed;left:-10000px;top:0;width:720px;background:#fff;pointer-events:none';host.innerHTML=H;document.body.append(host);
- try{await lbj();
-  await Promise.all([...host.querySelectorAll('img')].map(i=>i.complete&&i.naturalWidth?0:new Promise(r=>{i.onload=i.onerror=r})));
-  await window.html2pdf().set({margin:[6,6,6,6],filename:fn,image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['avoid-all']}}).from(host.firstElementChild).save()}
- catch(e){host.remove();const w=document.createElement('div');w.id='rep';w.className='rp';w.innerHTML=H;document.body.append(w);
-  alert("PDF yaratib bo'lmadi ("+(e?.message||'internet xatosi')+"). Chop etish oynasi ochiladi — u yerda 'PDF sifatida saqlash' ni tanlang.");
-  const t1=document.title;document.title=fn.replace(/\.pdf$/,'');const fin=()=>{w.remove();document.title=t1;removeEventListener('afterprint',fin)};addEventListener('afterprint',fin);setTimeout(()=>window.print(),100)}
- finally{host.remove();if(btn){btn.disabled=false;btn.textContent=t0}}
+  /* Nomzod ma'lumotlari (chapda) va 3x4 rasm (o'ngda) */
+  const info=[];
+  [['Family Name',fam.toUpperCase()],['First Name(s)',fst.toUpperCase()],['Candidate ID',(me.login||'').toUpperCase()]].forEach(([l,v])=>
+   info.push(table([1900,6600],[[txt(1900,l),txt(6600,v,{box:true,gray:true})]],440),gap()));
+
+  const res=[['Listening',f1(bs[0])],['Reading',f1(bs[1])],['Writing',f1(bs[2])],['Speaking','—'],['Overall\nBand Score',f1(ov)],['CEFR\nLevel',cefr(ov)]];
+
+  const body=[
+   table([1200,7172,2400],[[cell(1200,[pic(logo,60,60)]),txt(7172,'TURKISTON LC',{size:56,bold:true}),txt(2400,'MOCK TEST\nREPORT',{size:17,bold:true,color:'444444',align:RT})]]),
+   gap(),
+   table([3000,7772],[[txt(3000,'Test Report Form',{size:28,bold:true}),txt(7772,'IELTS Academic — Mock',{size:22,align:C,box:true})]],460),
+   gap(),
+   table([800,9972],[[txt(800,'NOTE',{size:17,bold:true,top:true}),txt(9972,'This report is issued by Turkiston LC for a practice (mock) test. It is not an official IELTS Test Report Form and cannot be used for any official purpose.',{size:15,italics:true,color:'444444'})]]),
+   gap(),
+   table([1650,1200,1250,1750,3172,1750],[[
+     txt(1650,'Centre Number'),txt(1200,'TLC',{box:true}),txt(1250,'Test Date',{align:RT}),txt(1750,dt,{box:true}),
+     txt(3172,'Candidate Number',{align:RT}),txt(1750,hnum(auth.currentUser.uid+mid),{box:true})]],440),
+   hr(),head('Candidate Details'),
+   table([8672,2100],[[cell(8672,[...info,gap(20)],{top:true}),cell(2100,[pic(photo,120,160,C)],{top:true,box:true})]]),
+   hr(),
+   table([1900,2100,700,800,1600,3672],[[txt(1900,'Date of Birth'),txt(2100,me.dob||'',{box:true}),txt(700,'Sex',{align:RT}),txt(800,me.sex||'',{box:true,align:C}),txt(1600,'Scheme Code',{align:RT}),txt(3672,'Mock Candidate',{box:true})]],440),
+   ...[['Country or Region of Origin',me.region],['Country of Nationality',me.country],['First Language',me.lang]].flatMap(([l,v])=>[gap(),table([2900,7872],[[txt(2900,l),txt(7872,v||'',{box:true})]],440)]),
+   hr(),head('Test Results'),
+   table([1030,640,930,640,880,640,1070,640,1300,640,1082,640],[res.flatMap((r,i)=>{const w=[1030,930,880,1070,1300,1082][i];return [txt(w,r[0],{size:17,bold:true}),txt(640,r[1],{box:true,gray:true,align:C})]})],520),
+   hr(),head('Administrator Comments'),
+   table([4472,150,3000,150,3000],[[
+     txt(4472,'Mock: '+(M.title||'—')+'\nGroup: '+(me.group||'—')+'\nSections: '+SEC.filter((t,i)=>bs[i]!=null).join(', '),{box:true,top:true,size:18}),
+     txt(150,''),txt(3000,'Mock result issued by Turkiston LC.\nNot valid for official use.',{box:true,bold:true,align:C}),
+     txt(150,''),cell(3000,[...P('Validation Stamp',{bold:true,align:C}),pic(stamp,112,112,C)],{box:true,top:true})]],2200),
+   gap(200),
+   table([2972,1300,1600,2000,2900],[[txt(2972,''),txt(1300,'Issue Date',{align:RT}),txt(1600,issue,{box:true}),txt(2000,'Test Report\nForm Number',{align:RT}),txt(2900,'TLC/'+d.getFullYear()+'/'+hnum(mid+auth.currentUser.uid),{box:true})]],480),
+   hr(),
+   new Paragraph({alignment:C,children:[run('Turkiston LC — mock test report. This document is not an official IELTS result.',{size:16,color:'444444'})]})
+  ];
+  const file=new Document({styles:{default:{document:{run:{font:'Arial'}}}},
+    sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:567,bottom:567,left:567,right:567}}},children:body}]});
+  const url=URL.createObjectURL(await Packer.toBlob(file)),a=document.createElement('a');
+  a.href=url;a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
+ catch(e){alert("Word fayl yaratib bo'lmadi: "+(e?.message||e))}
+ finally{if(btn){btn.disabled=false;btn.textContent=t0}}
 };
 
 A.stab=t=>student('',t);A.cm=d=>{window.cm=(window.cm||0)+d;student('',window.stab)};A.cht=t=>{window.ct=t;student('',window.stab)};
