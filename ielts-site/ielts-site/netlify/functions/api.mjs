@@ -59,7 +59,13 @@ export default async req=>{
    if(!cur||cur.uid!=me||cur.status!='in_progress'||Date.now()>cur.startedAt.__ts+361e4+ex)return NO();
    if(!Object.keys(d).every(k=>['answers','status','submittedAt'].includes(k))||!['in_progress','submitted'].includes(d.status||cur.status))return NO();
    if(d.status=='submitted')d.submittedAt={__ts:Date.now()};else delete d.submittedAt;
-   await put(c,id,{...cur,...d});return J({ok:1})}
+   await put(c,id,{...cur,...d});
+   /* YANGI: talaba Writing'ni topshirsa, AI tekshiruvi fonda avtomatik boshlanadi (xato bo'lsa topshirishga ta'sir qilmaydi) */
+   if(d.status=='submitted'&&cur.type=='writing'){
+    try{await fetch(new URL(req.url).origin+'/.netlify/functions/aiauto-background',{method:'POST',headers:{'content-type':'application/json'},
+     body:JSON.stringify({tok:sign({uid:'auto',adm:1,exp:Date.now()+9e5})}),signal:AbortSignal.timeout(5000)})}
+    catch(e){console.error('aiauto',e.message)}}
+   return J({ok:1})}
   return NO()}
  /* Parollar (creds) faqat admin uchun: yozilganda talabaning kirish paroli ham yangilanadi */
  if(c=='creds'&&op!='del'){
