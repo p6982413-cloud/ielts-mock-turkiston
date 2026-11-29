@@ -1,4 +1,5 @@
-/* Writing'ni Gemini AI bilan tekshirish (faqat admin). Natija saqlanmaydi: o'qituvchi ko'rib, o'zi tasdiqlaydi */
+/* Writing'ni Gemini AI bilan tekshirish. Natija saqlanmaydi: o'qituvchi ko'rib, o'zi tasdiqlaydi.
+   assess() funksiyasi avtomatik tekshiruv (aiauto-background.mjs) tomonidan ham ishlatiladi */
 import {getStore} from '@netlify/blobs';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 const E=process.env,KEY=E.ADMIN_PASSWORD||'',MODEL=E.GEMINI_MODEL||'gemini-3.8-flash';
@@ -9,17 +10,15 @@ const SCHEMA={type:'object',properties:{ta:N,cc:N,lr:N,gra:N,
  errors:{type:'array',items:{type:'object',properties:{original:S,correction:S,explanation:S},required:['original','correction','explanation']}},
  advice:S},required:['ta','cc','lr','gra','errors','advice']};
 
-export default async req=>{
- if(req.method!='POST')return J({error:'POST'},405);
- const b=await req.json().catch(()=>({}));
- if(!verify(b.tok||'')?.adm)return J({error:'Ruxsat yo\'q'},403);
- if(!E.GEMINI_API_KEY)return J({error:'GEMINI_API_KEY Netlify sozlamalariga qo\'shilmagan'},500);
- const task=+b.task,aid=String(b.aid||'');
- if(![1,2].includes(task)||!/^[\w.@-]+$/.test(aid))return J({error:'Noto\'g\'ri so\'rov'},400);
- const s=getStore({name:'db',consistency:'strong'}),at=await s.get('attempts/'+aid,{type:'json'});
- if(!at||at.type!='writing'||at.status!='submitted')return J({error:'Topshirilgan writing topilmadi'},404);
+/* status: foydalanuvchiga qaytariladigan HTTP kod, up: Gemini'ning javob kodi (429 = limit tugagan) */
+export class AiErr extends Error{constructor(m,status,up){super(m);this.status=status;this.up=up}}
+
+export async function assess(s,aid,task,budget=27000){
+ if(!E.GEMINI_API_KEY)throw new AiErr('GEMINI_API_KEY Netlify sozlamalariga qo\'shilmagan',500);
+ const at=await s.get('attempts/'+aid,{type:'json'});
+ if(!at||at.type!='writing'||at.status!='submitted')throw new AiErr('Topshirilgan writing topilmadi',404);
  const sec=await s.get('sections/'+at.sectionId,{type:'json'}),essay=String(at.answers?.['t'+task]||'').trim().slice(0,12000);
- if(!sec||!essay)return J({error:'Task '+task+' matni topilmadi'},404);
+ if(!sec||!essay)throw new AiErr('Task '+task+' matni topilmadi',404);
  const words=essay.split(/\s+/).length;
  /* O'qituvchi admin panelda yozgan ko'rsatmalar */
  const rules=String((await s.get('settings/ai',{type:'json'}))?.rules||'').trim().slice(0,8000);
@@ -43,8 +42,8 @@ ${essay}
 >>>`}];
  const img=task==1&&String(sec.img||'').match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s);
  if(img)parts.push({inline_data:{mime_type:img[1],data:img[2]}});
- /* Asosiy model band bo'lsa (503/500/429), keyingi bepul model sinab ko'riladi. Umumiy vaqt: 27 soniya */
- let r,j;const end=Date.now()+27000;
+ /* Asosiy model band bo'lsa (503/500/429), keyingi bepul model sinab ko'riladi */
+ let r,j;const end=Date.now()+budget;
  for(const m of [...new Set([MODEL,'gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite'])]){
   const left=end-Date.now();if(left<3000)break;
   try{const x=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',
@@ -54,12 +53,22 @@ ${essay}
   catch(e){console.error('Gemini',m,e.message);continue}
   if(r.ok||![429,500,503].includes(r.status))break;
   console.error('Gemini',m,r.status)}
- if(!r)return J({error:'AI vaqtida javob bermadi. Qayta urinib ko\'ring'},504);
- if(r.status==503)return J({error:'AI serveri hozir band. 2-3 daqiqadan keyin qayta urinib ko\'ring'},503);
+ if(!r)throw new AiErr('AI vaqtida javob bermadi. Qayta urinib ko\'ring',504);
+ if(r.status==503)throw new AiErr('AI serveri hozir band. 2-3 daqiqadan keyin qayta urinib ko\'ring',503,503);
  if(!r.ok){console.error('Gemini',r.status,j?.error?.message);
-  return J({error:r.status==429?'Bepul limit tugadi. Birozdan keyin yoki ertaga urinib ko\'ring':'AI xatosi ('+r.status+'): '+(j?.error?.message||'').slice(0,200)},502)}
+  throw new AiErr(r.status==429?'Bepul limit tugadi. Birozdan keyin yoki ertaga urinib ko\'ring':'AI xatosi ('+r.status+'): '+(j?.error?.message||'').slice(0,200),502,r.status)}
  try{const o=JSON.parse(j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join(''));
   const c=[o.ta,o.cc,o.lr,o.gra].map(x=>{if(typeof x!='number'||x<0||x>9)throw Error('band');return Math.round(x*2)/2});
-  return J({c,errors:(o.errors||[]).slice(0,30),advice:String(o.advice||'')})}
- catch(e){return J({error:'AI javobini o\'qib bo\'lmadi. Qayta urinib ko\'ring'},502)}};
+  return{c,errors:(o.errors||[]).slice(0,30),advice:String(o.advice||'')}}
+ catch(e){throw new AiErr('AI javobini o\'qib bo\'lmadi. Qayta urinib ko\'ring',502)}}
+
+export default async req=>{
+ if(req.method!='POST')return J({error:'POST'},405);
+ const b=await req.json().catch(()=>({}));
+ if(!verify(b.tok||'')?.adm)return J({error:'Ruxsat yo\'q'},403);
+ const task=+b.task,aid=String(b.aid||'');
+ if(![1,2].includes(task)||!/^[\w.@-]+$/.test(aid))return J({error:'Noto\'g\'ri so\'rov'},400);
+ const s=getStore({name:'db',consistency:'strong'});
+ try{return J(await assess(s,aid,task))}
+ catch(e){if(e instanceof AiErr)return J({error:e.message},e.status);console.error(e);return J({error:'Server xatosi'},500)}};
 export const config={path:'/aicheck'};
