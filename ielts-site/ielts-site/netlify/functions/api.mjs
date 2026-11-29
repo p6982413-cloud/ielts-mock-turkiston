@@ -44,6 +44,11 @@ export default async req=>{
  if(!['add','set','update','del'].includes(op))return J({error:'op'},400);
  const cur=id?await get(c,id):null,d=T(b.d||{});
  if(!adm){ // talaba faqat o'z attempt'ini boshlay/yangilay oladi (Firestore qoidalari bilan bir xil)
+  /* YANGI: talaba faqat o'z profilidagi rasmni (photo) yangilay oladi, boshqa maydonlarga tegolmaydi */
+  if(c=='students'&&op=='update'&&id==me&&cur){
+   const ks=Object.keys(d);
+   if(ks.length!=1||ks[0]!='photo'||typeof d.photo!='string'||d.photo.length>250000||!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(d.photo))return NO();
+   await put(c,id,{...cur,photo:d.photo});return J({ok:1})}
   if(c!='attempts')return NO();
   if(op=='set'){const pm=await get('permissions',id);
    if(cur||d.uid!=me||id!=me+'_'+d.sectionId||d.status!='in_progress'||Object.keys(d.answers||{}).length||!pm?.granted)return NO();
